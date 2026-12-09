@@ -1,3 +1,4 @@
+import { unitScale, type MintUnits } from "./units";
 /** Jupiter Ultra order quotes. Keyless; used both in the browser and in the hourly refresh script. */
 export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const JUPITER = "https://lite-api.jup.ag/ultra/v1/order";
@@ -9,6 +10,10 @@ export type Leg = {
   route: string[];
   requestId: string | null;
   priceImpactPct: number | null;
+  /** Cost evidence, not an all-in executable cost estimate. Null means unknown. */
+  costs: { minimumOutRaw: string | null; slippageBps: number | null; priceImpactPercent: number | null;
+    feeBps: number | null; feeMint: string | null; walletCostsKnown: boolean;
+    signatureLamports: number | null; priorityLamports: number | null; rentLamports: number | null };
   raw: unknown;
 };
 export class QuoteError extends Error {
@@ -43,7 +48,11 @@ export async function order(
       if (ctl.signal.aborted) throw e;
       throw new QuoteError("network", String(e));
     }
-    if (!res.ok) throw new QuoteError("http", `HTTP ${res.status}`);
+    if (!res.ok) {
+      const body = await res.json().catch(() => null) as any;
+      const noRoute = /no.*route|not.*tradable|could not find/i.test(String(body?.error ?? body?.message ?? ""));
+      throw new QuoteError(noRoute ? "no-route" : "http", `HTTP ${res.status}${noRoute ? ": no route" : ""}`);
+    }
     const j: any = await res.json();
     if (!j || j.error || j.errorCode ||
         !/^\d+$/.test(String(j.inAmount)) || !/^\d+$/.test(String(j.outAmount)) ||
@@ -51,6 +60,9 @@ export async function order(
         !Number.isFinite(Number(j.outAmount)) ||
         (j.inputMint && j.inputMint !== inputMint) || (j.outputMint && j.outputMint !== outputMint))
       throw new QuoteError("no-route", String(j?.error ?? "invalid quote"));
+    const number = (v: unknown) => v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
+    const walletCostsKnown = typeof j.transaction === "string" && j.transaction.length > 0;
+    const min = /^\d+$/.test(String(j.otherAmountThreshold)) && BigInt(j.otherAmountThreshold) > 0n && BigInt(j.otherAmountThreshold) <= BigInt(j.outAmount) ? String(j.otherAmountThreshold) : null;
     return {
       inAmount: Number(j.inAmount),
       outAmount: Number(j.outAmount),
@@ -61,6 +73,12 @@ export async function order(
         .filter(Boolean),
       requestId: j.requestId ?? null,
       priceImpactPct: j.priceImpactPct != null ? Number(j.priceImpactPct) : null,
+      costs: { minimumOutRaw: min, slippageBps: number(j.slippageBps),
+        priceImpactPercent: number(j.priceImpact) ?? (number(j.priceImpactPct) === null ? null : Number(j.priceImpactPct) * 100),
+        feeBps: number(j.feeBps), feeMint: typeof j.feeMint === "string" ? j.feeMint : null, walletCostsKnown,
+        signatureLamports: walletCostsKnown ? number(j.signatureFeeLamports) : null,
+        priorityLamports: walletCostsKnown ? number(j.prioritizationFeeLamports) : null,
+        rentLamports: walletCostsKnown ? number(j.rentFeeLamports) : null },
       raw: j,
     };
   } finally {
@@ -68,11 +86,12 @@ export async function order(
     signal?.removeEventListener("abort", stop);
   }
 }
-export type Version = { iss: string; mint: string; dec: number };
+export type Version = { iss: string; mint: string; dec: number; units?: MintUnits };
 export type BuyQuote = {
   issuer: string;
   mint: string;
   tokens: number;
+  multiplier: number;
   price: number;
   back: number | null;
   roundTripPct: number | null;
@@ -81,8 +100,11 @@ export type BuyQuote = {
 };
 /** Buys with `usd` USDC, then asks what selling the same tokens straight back would return. */
 export async function quoteBuy(v: Version, usd: number, o: Opts = {}): Promise<BuyQuote> {
+  if (!Number.isFinite(usd) || usd <= 0 || !Number.isSafeInteger(Math.round(usd * 1e6))) throw new QuoteError("no-route", "invalid amount");
+  const multiplier = v.units ? unitScale(v.units) : 1;
+  if (v.units && v.units.decimals !== v.dec) throw new QuoteError("no-route", "mint decimals mismatch");
   const buy = await order(USDC, v.mint, BigInt(Math.round(usd * 1e6)), o);
-  const tokens = buy.outAmount / 10 ** v.dec;
+  const tokens = buy.outAmount / 10 ** v.dec * multiplier;
   let sell: Leg | null = null;
   try {
     sell = await order(v.mint, USDC, BigInt(buy.outAmountRaw), o);
@@ -90,11 +112,13 @@ export async function quoteBuy(v: Version, usd: number, o: Opts = {}): Promise<B
     if (e instanceof QuoteError) sell = null;
     else throw e;
   }
+  if (v.units && unitScale(v.units) !== multiplier) throw new QuoteError("no-route", "mint units changed during quote");
   const back = sell ? sell.outAmount / 1e6 : null;
   return {
     issuer: v.iss,
     mint: v.mint,
     tokens,
+    multiplier,
     price: usd / tokens,
     back,
     roundTripPct: back === null ? null : (1 - back / usd) * 100,
@@ -104,7 +128,11 @@ export async function quoteBuy(v: Version, usd: number, o: Opts = {}): Promise<B
 }
 /** Sells `tokens` of an issuer's token for USDC. */
 export async function quoteSell(v: Version, tokens: number, o: Opts = {}) {
-  const scaled = tokens * 10 ** v.dec;
+  if (!Number.isFinite(tokens) || tokens <= 0) throw new QuoteError("no-route", "invalid quantity");
+  const multiplier = v.units ? unitScale(v.units) : 1;
+  if (v.units && v.units.decimals !== v.dec) throw new QuoteError("no-route", "mint decimals mismatch");
+  const scaled = tokens / multiplier * 10 ** v.dec;
+  if (!Number.isFinite(scaled) || scaled > Number.MAX_SAFE_INTEGER) throw new QuoteError("no-route", "quantity exceeds safe precision");
   const nearest = Math.round(scaled);
   // Division into display units can land one floating-point ULP below an integer.
   const atoms = Math.abs(scaled - nearest) <= Math.abs(scaled) * Number.EPSILON

@@ -62,6 +62,7 @@ export function classify(q: Quote): { reason: Reason; deviation: number | null }
   let reason: Reason = null;
   if (RESTRICTED.has(q.issuer)) reason = "whitelist";
   else if (
+    !Number.isFinite(q.amount) || q.amount <= 0 ||
     !Number.isFinite(q.price) ||
     q.price <= 0 ||
     !Number.isFinite(q.shares) ||
@@ -119,11 +120,11 @@ export function interpolate(prices: (number | null)[], amount: number) {
   if (!Number.isFinite(amount) || amount < 1000 || amount > 50000) return null;
   const points = [1000, 10000, 50000],
     exact = points.indexOf(amount);
-  if (exact >= 0) return prices[exact] ?? null;
+  if (exact >= 0) { const p = prices[exact]; return p != null && Number.isFinite(p) && p > 0 ? p : null; }
   const i = amount < 10000 ? 0 : 1,
     a = prices[i],
     b = prices[i + 1];
-  if (a == null || b == null || a <= 0 || b <= 0) return null;
+  if (a == null || b == null || !Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return null;
   return (
     a +
     (b - a) *
@@ -144,3 +145,5 @@ export function weightedReference(rows: { price: number; volume: number }[]) {
     : null;
 }
 export * from "./jupiter";
+
+export * from "./units";

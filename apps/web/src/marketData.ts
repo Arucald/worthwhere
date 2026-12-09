@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import fallback from "../../../demo-data/market-fallback.json";
-import { interpolate, type Quote } from "../../../packages/quotes/src/index";
+import { interpolate, type Quote, type MintUnits } from "../../../packages/quotes/src/index";
 
 export type Venue = {
   venue: string;
@@ -20,6 +20,7 @@ export type Version = {
   dec: number;
   logo: string | null;
   holders?: number | null;
+  units?: MintUnits;
   /** USDC per token when buying $1K / $10K / $50K at the hourly refresh. */
   buy: (number | null)[];
   /** Loss in percent when the same tokens are sold straight back, per bucket. */

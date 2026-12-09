@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ExternalLink, RotateCw } from "lucide-react";
-import { colors, LIMITS, type Ranked } from "../../../packages/quotes/src/index";
+import { colors, LIMITS, unitScale, type Ranked } from "../../../packages/quotes/src/index";
 import { Lang, sp, useTx, cash, tokens, pct, ago, stamp, useNow, go, setQuery, IssuerName, type Route } from "./core";
 import { useMarket, findStock } from "./marketData";
 import {
@@ -118,7 +118,11 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
   const ranked = run?.ranked;
   const eligible = ranked?.rows.filter((r) => r.eligible) ?? [];
   const chosen: Ranked | null = eligible.find((r) => r.issuer === picked) ?? ranked?.best ?? null;
-  const stale = run ? now - run.at > QUOTE_TTL : false;
+  const selectedState = run?.issuers.find(s => s.issuer === chosen?.issuer);
+  const selectedMultiplier = selectedState?.state === "ok" ? selectedState.quote.multiplier : null;
+  let unitsValid = false;
+  try { unitsValid = selectedMultiplier === unitScale(findStock(m, symbol).versions.find(v => v.mint === chosen?.mint)?.units!, now); } catch {}
+  const stale = run ? now - run.at > QUOTE_TTL || (run.source === "live" && !unitsValid) : false;
   const changed = typed !== (run?.amount ?? null);
   const canOrder = !!(run && run.status === "done" && run.source === "live" && chosen && !stale && !changed && !receipt);
   const blocked = typed === null
@@ -137,7 +141,8 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
   function confirm() {
     if (!canOrder || !run || !chosen || Date.now() - run.at >= QUOTE_TTL) return;
     const v = findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)!;
-    addHolding({ symbol, issuer: chosen.issuer, mint: chosen.mint, dec: v.dec, tokens: chosen.shares, cost: run.amount });
+    try { if (unitScale(v.units!) !== selectedMultiplier) return; } catch { return; }
+    addHolding({ symbol, issuer: chosen.issuer, mint: chosen.mint, dec: v.dec, multiplier: selectedMultiplier!, tokens: chosen.shares, cost: run.amount });
     setReceipt({ issuer: chosen.issuer, tokens: chosen.shares, amount: run.amount, symbol });
   }
   const lossMax = Math.max(1, ...eligible.map((r) => r.lossUsd ?? 0));
@@ -477,7 +482,7 @@ function Sell({ symbol }: { symbol: string }) {
     [receipt, setReceipt] = useState<null | { tokens: number; usd: number; issuer: string }>(null);
   const qty = h ? (text.trim() === "" ? h.tokens : Number(text)) : 0;
   const qtyOk = !!h && Number.isFinite(qty) && qty > 0 && qty <= h.tokens + 1e-9;
-  const key = h ? `${h.id}|${qty}` : "";
+  const key = h ? `${h.id}|${qty}|${h.units?.checkedAt ?? ""}` : "";
   useEffect(() => {
     if (!h || !qtyOk) {
       setState({ k: "idle" });
@@ -487,7 +492,8 @@ function Sell({ symbol }: { symbol: string }) {
     setState({ k: "loading" });
     const t = setTimeout(async () => {
       try {
-        const r = await quoteSell({ iss: h.issuer, mint: h.mint, dec: h.dec }, qty, { timeoutMs: 6000 });
+        unitScale(h.units!);
+        const r = await quoteSell({ iss: h.issuer, mint: h.mint, dec: h.dec, units: h.units }, qty, { timeoutMs: 6000 });
         if (!off) setState({ k: "ok", key, at: Date.now(), usd: r.usd, price: r.price, tokens: qty });
       } catch {
         if (!off) setState({ k: "failed" });
@@ -498,7 +504,9 @@ function Sell({ symbol }: { symbol: string }) {
       clearTimeout(t);
     };
   }, [key, nonce]);
-  const stale = state.k === "ok" && now - state.at > QUOTE_TTL;
+  let sellUnitsValid = false;
+  try { sellUnitsValid = unitScale(h?.units!, now) === h?.multiplier; } catch {}
+  const stale = state.k === "ok" && (now - state.at > QUOTE_TTL || !sellUnitsValid);
   const canSell = qtyOk && state.k === "ok" && state.key === key && !stale && !receipt;
   return (
     <>
@@ -583,7 +591,8 @@ function Sell({ symbol }: { symbol: string }) {
                   disabled={!canSell}
                   onClick={() => {
                     if (!canSell || state.k !== "ok" || Date.now() - state.at >= QUOTE_TTL) return;
-                    reduceHolding(h.id, state.tokens);
+                    try { if (unitScale(h.units!) !== h.multiplier) return; } catch { return; }
+                    reduceHolding(h.id, state.tokens / (h.multiplier ?? 1));
                     setReceipt({ tokens: state.tokens, usd: state.usd, issuer: h.issuer });
                     setText("");
                   }}

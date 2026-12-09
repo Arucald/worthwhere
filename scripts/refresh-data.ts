@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { quoteBuy, DECIMALS, RESTRICTED, LIMITS, classify, type Quote } from "../packages/quotes/src/index";
+import { quoteBuy, parseMintUnits, DECIMALS, RESTRICTED, LIMITS, classify, type Quote } from "../packages/quotes/src/index";
 
 const root = process.env.REPO_ROOT ?? join(dirname(fileURLToPath(import.meta.url)), "..");
 const registry = JSON.parse(readFileSync(join(root, "demo-data/stocks.json"), "utf8")) as Registry;
@@ -163,18 +163,32 @@ async function main() {
       if (res.ok) for (const t of await res.json()) decimals.set(t.id, t.decimals);
       await sleep(800);
     }
+  // Read exact mint decimals and Scaled UI extensions on the server: the public RPC rejects browser CORS.
+  const units = new Map<string, ReturnType<typeof parseMintUnits>>();
+  if (!OFFLINE) {
+    const checkedAt = new Date().toISOString();
+    const res = await fetch("https://api.mainnet-beta.solana.com", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getMultipleAccounts", params: [allMints, { encoding: "jsonParsed", commitment: "confirmed" }] }), signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`Mint metadata HTTP ${res.status}`);
+    const rpc: any = await res.json();
+    if (!Array.isArray(rpc.result?.value) || rpc.result.value.length !== allMints.length) throw new Error("Mint metadata incomplete");
+    for (let i = 0; i < allMints.length; i++) {
+      try { units.set(allMints[i], parseMintUnits(rpc.result.value[i], rpc.result.context.slot, checkedAt)); }
+      catch { console.warn(`Mint metadata unavailable or paused: ${allMints[i]}`); }
+    }
+  }
   const quotesAsOf = new Date().toISOString();
   for (const [si, s] of registry.stocks.entries()) {
     const out = stocks[si];
     for (const v of s.versions) {
-      const dec = decimals.get(v.mint) ?? v.dec ?? DECIMALS[v.iss] ?? 6;
+      const dec = units.get(v.mint)?.decimals ?? decimals.get(v.mint) ?? v.dec ?? DECIMALS[v.iss] ?? 6;
       const buy: (number | null)[] = [], rt: (number | null)[] = [];
       for (const usd of BUCKETS) {
         let q = null;
-        if (!OFFLINE)
+        if (!OFFLINE && units.has(v.mint))
           for (let attempt = 0; attempt < 3 && !q; attempt++) {
             try {
-              q = await quoteBuy({ iss: v.iss, mint: v.mint, dec }, usd, { timeoutMs: 8000 });
+              q = await quoteBuy({ iss: v.iss, mint: v.mint, dec, units: units.get(v.mint) }, usd, { timeoutMs: 8000 });
             } catch (e: any) {
               if (String(e?.message).includes("429")) await sleep(4000);
               else break;
@@ -184,7 +198,7 @@ async function main() {
         buy.push(q ? q.price : null);
         rt.push(q ? q.roundTripPct : null);
       }
-      out.versions.push({ iss: v.iss, sym: v.sym, mint: v.mint, dec, logo: v.logo, buy, rt });
+      out.versions.push({ iss: v.iss, sym: v.sym, mint: v.mint, dec, units: units.get(v.mint), logo: v.logo, buy, rt });
     }
     // Biggest $10K difference among issuers an ordinary wallet can use, using the same rules as the trade page.
     const qs: Quote[] = out.versions

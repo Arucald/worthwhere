@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import {
   quoteBuy,
   quoteSell,
+  unitScale,
+  type MintUnits,
   rankQuotes,
   QuoteError,
   type BuyQuote,
   type Quote,
 } from "../../../packages/quotes/src/index";
-import { bucketQuotes, findStock, type MarketData } from "./marketData";
+import { bucketQuotes, findStock, useMarket, type MarketData } from "./marketData";
 
 export const MIN_AMOUNT = 10;
 export const MAX_AMOUNT = 100000;
@@ -55,7 +57,7 @@ function toQuote(q: BuyQuote, amount: number, ref: number | null, holders: numbe
     holders: holders ?? null,
     method: q.buy.router,
     asOf: new Date().toISOString(),
-    raw: { buy: q.buy.raw, sell: q.sell?.raw ?? null },
+    raw: { buy: q.buy.raw, sell: q.sell?.raw ?? null, multiplier: q.multiplier, costs: q.buy.costs },
   };
 }
 
@@ -108,7 +110,8 @@ export function useQuotes(market: MarketData, symbol: string, amount: number | n
             if (sim === "down" || (sim === "timeout" && i === stock.versions.length - 1)) {
               await new Promise((r, j) => setTimeout(() => j(new QuoteError("timeout", "sim")), sim === "down" ? 1500 : 5000));
             }
-            const q = await quoteBuy({ iss: v.iss, mint: v.mint, dec: v.dec }, amount, { signal: ctl.signal, timeoutMs: 5000 });
+            unitScale(v.units!);
+            const q = await quoteBuy({ iss: v.iss, mint: v.mint, dec: v.dec, units: v.units }, amount, { signal: ctl.signal, timeoutMs: 5000 });
             states = states.map((s) => (s.issuer === v.iss ? { issuer: v.iss, state: "ok", quote: q, ms: Date.now() - t0 } : s));
           } catch (e) {
             if (ctl.signal.aborted) return;
@@ -141,7 +144,8 @@ export async function retryIssuer(market: MarketData, run: QuoteRun, issuer: str
   const t0 = Date.now();
   let states = run.issuers;
   try {
-    const q = await quoteBuy({ iss: v.iss, mint: v.mint, dec: v.dec }, run.amount, { timeoutMs: 6000 });
+    unitScale(v.units!);
+    const q = await quoteBuy({ iss: v.iss, mint: v.mint, dec: v.dec, units: v.units }, run.amount, { timeoutMs: 6000 });
     states = states.map((s) => (s.issuer === issuer ? { issuer, state: "ok", quote: q, ms: Date.now() - t0 } : s));
   } catch (e) {
     const why = e instanceof QuoteError && e.kind === "no-route" ? "no-route" : e instanceof QuoteError && e.kind === "timeout" ? "timeout" : "error";
@@ -162,7 +166,7 @@ export async function retryIssuer(market: MarketData, run: QuoteRun, issuer: str
 }
 
 /* ---------- simulated holdings ---------- */
-export type Holding = { id: string; symbol: string; issuer: string; mint: string; dec: number; tokens: number; cost: number; at: number };
+export type Holding = { id: string; symbol: string; issuer: string; mint: string; dec: number; tokens: number; cost: number; at: number; units?: MintUnits; multiplier?: number };
 const KEY = "ww-holdings";
 export function readHoldings(): Holding[] {
   try {
@@ -183,7 +187,9 @@ function writeHoldings(h: Holding[]) {
   } catch {}
   dispatchEvent(new Event("ww:holdings"));
 }
-export function addHolding(h: Omit<Holding, "id" | "at">) {
+export function addHolding(input: Omit<Holding, "id" | "at">) {
+  // Persist unscaled token units, including legacy holdings; corporate actions never change raw balances.
+  const h = { ...input, tokens: input.tokens / (input.multiplier ?? 1), multiplier: undefined, units: undefined };
   const all = readHoldings();
   const same = all.find((x) => x.symbol === h.symbol && x.issuer === h.issuer);
   if (same) {
@@ -201,6 +207,7 @@ export function reduceHolding(id: string, sold: number) {
   );
 }
 export function useHoldings() {
+  const market = useMarket();
   const [h, setH] = useState(readHoldings);
   useEffect(() => {
     const on = () => setH(readHoldings());
@@ -211,6 +218,11 @@ export function useHoldings() {
       removeEventListener("storage", on);
     };
   }, []);
-  return h;
+  return h.map(item => {
+    const units = market.stocks.flatMap(s => s.versions).find(v => v.mint === item.mint)?.units;
+    let multiplier = 1;
+    try { multiplier = unitScale(units!); } catch { /* Invalid metadata must not authorize a sell. */ }
+    return { ...item, units, multiplier, tokens: item.tokens * multiplier };
+  });
 }
 export { quoteSell };
