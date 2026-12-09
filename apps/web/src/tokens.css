@@ -1,0 +1,75 @@
+:root {
+  --bg: #0b0e14;
+  --surface: #121722;
+  --surface-2: #161c28;
+  --surface-sunk: #0b0e14;
+  --line: #1f2633;
+  --line-soft: #1a202b;
+  --line-strong: #3a4352;
+  --selected: #5a6474;
+
+  --text: #e8eaee;
+  --text-2: #aeb6c3;
+  --muted: #9aa3b2;
+  --faint: #7d8696;
+
+  --xstocks: #4f8deb;
+  --ondo: #d0873f;
+  --backpack: #9479ec;
+  --securitize: #2fae8c;
+
+  --cheaper: #2fae8c;
+  --pricier: #d0873f;
+  --demo: #d0873f;
+  --success-bg: #16261f;
+  --success-line: #24493a;
+
+  --glass-bg: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.09),
+    rgba(255, 255, 255, 0.02) 45%,
+    rgba(255, 255, 255, 0.05)
+  );
+  --glass-blur: blur(22px) saturate(150%);
+  --glass-edge:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 40px 80px -40px rgba(0, 0, 0, 0.8);
+
+  --font-num: "Wix Madefor Display", "PingFang SC", sans-serif;
+  --font-sans:
+    "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+
+  --fs-hero: clamp(44px, 4.4vw, 64px);
+  --fs-h1: 44px;
+  --fs-h2-section: 36px;
+  --fs-h2-card: 20px;
+  --fs-verdict: 40px;
+  --fs-kpi: 34px;
+  --fs-body: 16px;
+  --fs-sm: 14px;
+  --fs-xs: 13px;
+  --fs-2xs: 12px;
+
+  --r-card: 20px;
+  --r-card-sm: 16px;
+  --r-btn: 10px;
+  --r-chip: 10px;
+  --r-bar: 4px;
+
+  --page-max: 1320px;
+  --page-pad: 40px;
+  --gap-card: 20px;
+  --card-pad: 28px 32px;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-fast: 300ms;
+  --t-mid: 600ms;
+  --t-slow: 800ms;
+}
+@media (max-width: 900px) {
+  :root {
+    --page-pad: 20px;
+  }
+}

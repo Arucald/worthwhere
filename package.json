@@ -1,0 +1,20 @@
+{
+  "name": "worthwhere",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "dev": "pnpm --filter @worthwhere/web dev",
+    "build": "pnpm --filter @worthwhere/web build",
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check:public": "node scripts/check-public.mjs"
+  },
+  "devDependencies": {
+    "typescript": "~5.7.3",
+    "tsx": "^4.19.2",
+    "@types/node": "^22.10.0",
+    "@playwright/test": "^1.51.0"
+  }
+}

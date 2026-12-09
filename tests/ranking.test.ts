@@ -1,0 +1,64 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  rankQuotes,
+  interpolate,
+  weightedReference,
+  type Quote,
+} from "../packages/quotes/src/index";
+const q = (
+  issuer: string,
+  price: number,
+  overrides: Partial<Quote> = {},
+): Quote => ({
+  issuer,
+  price,
+  shares: 10000 / price,
+  mint: "example",
+  roundTripPct: 0.4,
+  reference: 100,
+  amount: 10000,
+  evidence: "live",
+  method: "pool",
+  asOf: "2026-12-09T00:00:00Z",
+  ...overrides,
+});
+test("cheapest whitelist or illiquid exit cannot win", () => {
+  const r = rankQuotes([
+    q("Securitize", 98),
+    q("Ondo", 99, { roundTripPct: 87 }),
+    q("xStocks", 100),
+  ]);
+  assert.equal(r.best?.issuer, "xStocks");
+  assert.equal(r.rows.at(-1)?.issuer, "Securitize");
+  assert.equal(r.gapUsd, null);
+  assert.equal(r.close, false);
+});
+test("unknown exit or reference is not a recommendation", () => {
+  assert.equal(rankQuotes([q("Ondo", 100, { roundTripPct: null })]).best, null);
+  assert.equal(rankQuotes([q("Ondo", 100, { reference: null })]).best, null);
+});
+test("absolute reference deviation rejects cheap anomalies too", () => {
+  assert.equal(rankQuotes([q("Ondo", 96)]).best, null);
+  assert.equal(rankQuotes([q("Ondo", 104)]).best, null);
+});
+test("less than 0.3 percent produces close outcome", () => {
+  assert.equal(rankQuotes([q("xStocks", 100), q("Ondo", 100.1)]).close, true);
+  assert.equal(rankQuotes([q("xStocks", 100), q("Ondo", 100.5)]).close, false);
+});
+test("missing bucket stays missing and invalid input fails", () => {
+  assert.equal(interpolate([100, null, 103], 5000), null);
+  assert.equal(interpolate([100, 101, 103], 10000), 101);
+  assert.throws(() => interpolate([100, 101, 103], NaN));
+});
+test("reference only weights valid positive volumes", () => {
+  assert.equal(
+    weightedReference([
+      { price: 100, volume: 1 },
+      { price: 102, volume: 3 },
+      { price: 999, volume: 0 },
+    ]),
+    101.5,
+  );
+  assert.equal(weightedReference([]), null);
+});
