@@ -271,9 +271,7 @@ export default function Prism({
           if (tags[i]) tags[i].style.opacity = "0";
           return;
         }
-        const angle = (
-          width < 500 ? [0.42, 0.14, -0.14, -0.42] : [0.3, 0.1, -0.1, -0.3]
-        )[i];
+        const angle = (width < 500 ? [0.42, 0.14, -0.14, -0.42] : [0.3, 0.1, -0.1, -0.3])[i];
         b.length = reduced.matches ? 1 : b.length + (1 - b.length) * 0.08;
         const length = Math.max(1.6, width * 0.45 * unit);
         const bx = x + 0.4 * scale;
@@ -295,8 +293,7 @@ export default function Prism({
           0,
         ).project(cam);
         if (tags[i]) {
-          tags[i].style.left =
-            `${Math.min(width - (width < 500 ? 108 : 154), ((pos.x + 1) / 2) * width)}px`;
+          tags[i].style.left = `${Math.min(width - (width < 500 ? 108 : 154), ((pos.x + 1) / 2) * width)}px`;
           tags[i].style.top = `${((-pos.y + 1) / 2) * height}px`;
           tags[i].style.opacity = String(b.length);
         }
@@ -353,21 +350,17 @@ export default function Prism({
                 <div>
                   <b>{q.issuer}</b>
                   <small>
-                    <span
-                      className={q.reason === "whitelist" ? "" : "label-note"}
-                    >
-                      {q.reason === "whitelist"
+                    <span className={q.reason === "whitelist" ? "" : "label-note"}>{q.reason === "whitelist"
+                      ? english
+                        ? "Whitelist only"
+                        : "需白名单"
+                      : completed && i === 0
                         ? english
-                          ? "Whitelist only"
-                          : "需白名单"
-                        : completed && i === 0
-                          ? english
-                            ? "Est. units"
-                            : "估算最多"
-                          : english
-                            ? "Shares you get"
-                            : "到手"}
-                    </span>{" "}
+                          ? "Most shares"
+                          : "到手最多"
+                        : english
+                          ? "Shares you get"
+                          : "到手"}</span>{" "}
                     {q.reason !== "whitelist" && q.shares.toFixed(3)}
                   </small>
                 </div>

@@ -1,155 +1,109 @@
+import {useMotion} from './useMotion';
+import zhCopy from "./i18n/zh.json";
+import enCopy from "./i18n/en.json";
 import React, {
   useState,
   useEffect,
   useRef,
-  createContext,
-  useContext,
   lazy,
   Suspense,
+  createContext,
+  useContext,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { ArrowUpRight, ArrowRight, Check, X } from "lucide-react";
-import { stocks, quoteStock, snapshotTime } from "./data";
-import raw from "../../../demo-data/quotes.json";
 import {
-  colors,
-  interpolate,
-  type Ranked,
-} from "../../../packages/quotes/src/index";
+  ArrowUpRight,
+  ArrowRight,
+  Wallet,
+  Repeat2,
+  ShieldCheck,
+  ChevronDown,
+  Check,
+  Terminal,
+  ArrowLeft,
+  ExternalLink,
+} from "lucide-react";
 import {
-  buyLot,
-  sellLot,
-  type Ledger,
-  type Lot,
-} from "../../../packages/quotes/src/ledger";
+  stocks,
+  quoteStock,
+  spreadRows,
+  venueLeaders,
+  chainLeaders,
+  snapshotTime,
+} from "./data";
+import { colors, type Ranked } from "../../../packages/quotes/src/index";
+import marketSnapshot from "../../../demo-data/market.json";
 import "./tokens.css";
 import "./styles.css";
 const Prism = lazy(() => import("./Prism"));
-const Language = createContext(false);
-const useT = () => {
-  const en = useContext(Language);
-  return (zh: string, english: string) => (en ? english : zh);
+const Lang = createContext(false);
+function translate(english: boolean, key: string, fallback?: string) {
+  return (
+    (english ? enCopy : zhCopy)[key as keyof typeof zhCopy] ??
+    (english ? (fallback ?? key) : key)
+  );
+}
+const useText = () => {
+  const en = useContext(Lang);
+  return (key: string, fallback?: string) => translate(en, key, fallback);
 };
-const money = (n: number, d = 2) =>
+const cash = (x: number, d = 0) =>
   "$" +
-  n.toLocaleString("en-US", {
+  x.toLocaleString("en-US", {
     minimumFractionDigits: d,
     maximumFractionDigits: d,
   });
-function useMoney() {
-  const en = useContext(Language);
-  return (n: number) =>
-    en
-      ? money(n, 0)
-      : n >= 1e8
-        ? money(n / 1e8, 2) + " 亿"
-        : n >= 1e4
-          ? money(n / 1e4, 2) + " 万"
-          : money(n, 0);
-}
-function useDesktopArt() {
-  const [show, setShow] = useState(
-    () =>
-      matchMedia(
-        "(min-width: 801px) and (prefers-reduced-motion: no-preference)",
-      ).matches,
-  );
-  useEffect(() => {
-    const media = matchMedia(
-      "(min-width: 801px) and (prefers-reduced-motion: no-preference)",
-    );
-    const update = () => setShow(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  return show;
-}
-function readLocation() {
-  const [path, query] = location.hash.slice(1).split("?");
-  const p = new URLSearchParams(query);
-  const s = p.get("symbol") || "NVDA",
-    n = Number(p.get("amount") || 10000);
-  return {
-    invalid:
-      !stocks.some((x) => x.tic === s) ||
-      !Number.isFinite(n) ||
-      n < 1000 ||
-      n > 50000,
-    page: path || "/",
-    symbol: stocks.some((x) => x.tic === s) ? s : "NVDA",
-    amount: Number.isFinite(n) && n >= 1000 && n <= 50000 ? n : 10000,
-  };
-}
-function readLedger(): Ledger {
+const compact = (x: number) =>
+  "$" +
+  Intl.NumberFormat("en-US", {
+    notation: "compact",
+    maximumFractionDigits: 2,
+  }).format(x);
+function initialLanguage() {
+  const p = new URLSearchParams(location.search).get("lang");
+  if (p) return p === "en";
   try {
-    const x = JSON.parse(sessionStorage.getItem("ww-ledger-v1") || "null");
-    if (
-      x &&
-      Array.isArray(x.lots) &&
-      Array.isArray(x.history) &&
-      x.lots.every(
-        (l: Lot) =>
-          Number.isFinite(l.units) &&
-          l.units > 0 &&
-          Number.isFinite(l.cost) &&
-          l.cost >= 1000 &&
-          l.cost <= 50000 &&
-          stocks.some(
-            (s) =>
-              s.tic === l.symbol && s.versions.some((v) => v.iss === l.issuer),
-          ),
-      )
-    )
-      return x;
+    const s = localStorage.getItem("ww-lang");
+    if (s) return s === "en";
   } catch {}
-  return { lots: [], history: [] };
+  return !navigator.language.startsWith("zh");
+}
+function path() {
+  return location.hash.slice(1).split("?")[0] || "/";
 }
 function App() {
-  const [state, setState] = useState(readLocation),
-    [en, setEn] = useState(
-      () => new URLSearchParams(location.search).get("lang") === "en",
-    ),
-    [ledger, setLedger] = useState<Ledger>(readLedger);
-  const t = (z: string, e: string) => (en ? e : z);
+  const [english, setEnglish] = useState(initialLanguage),
+    [page, setPage] = useState(path),
+    [symbol, setSymbol] = useState(
+      new URLSearchParams(location.hash.split("?")[1] || location.search).get(
+        "symbol",
+      ) || "NVDA",
+    );
+  const [amount, setAmount] = useState(10000);
+  const [wallet, setWallet] = useState(false);
+  useMotion(page);
   useEffect(() => {
-    const fn = () => setState(readLocation());
-    addEventListener("popstate", fn);
-    addEventListener("hashchange", fn);
-    return () => {
-      removeEventListener("popstate", fn);
-      removeEventListener("hashchange", fn);
-    };
+    const change = () => setPage(path());
+    addEventListener("popstate", change);
+    return () => removeEventListener("popstate", change);
   }, []);
   useEffect(() => {
-    document.documentElement.lang = en ? "en" : "zh-CN";
-    const u = new URL(location.href);
-    u.searchParams.set("lang", en ? "en" : "zh");
-    history.replaceState(null, "", u);
-  }, [en]);
-  useEffect(() => {
+    document.documentElement.lang = english ? "en" : "zh-CN";
     try {
-      sessionStorage.setItem("ww-ledger-v1", JSON.stringify(ledger));
+      localStorage.setItem("ww-lang", english ? "en" : "zh");
     } catch {}
-  }, [ledger]);
-  const navigate = (
-    page: string,
-    symbol = state.symbol,
-    amount = state.amount,
-  ) => {
-    history.pushState(null, "", `#${page}?symbol=${symbol}&amount=${amount}`);
-    setState({ page, symbol, amount, invalid: false });
-    window.scrollTo(0, 0);
+  }, [english]);
+  const nav = (to: string, s?: string) => {
+    if (s) setSymbol(s);
+    history.pushState(null, "", "#" + to + (s ? "?symbol=" + s : ""));
+    setPage(to);
+    window.scrollTo({ top: 0, behavior: "instant" });
+    document.dispatchEvent(new Event("ww:navigate"));
   };
-  const update = (symbol: string, amount: number) => {
-    history.replaceState(
-      null,
-      "",
-      `#${state.page}?symbol=${symbol}&amount=${amount}`,
-    );
-    setState({ ...state, symbol, amount, invalid: false });
-  };
+  const t = (key: string, fallback?: string) =>
+    translate(english, key, fallback);
   return (
-    <Language.Provider value={en}>
+    <Lang.Provider value={english}>
       <div className="site">
         <header>
           <a
@@ -157,1175 +111,1389 @@ function App() {
             href="#/"
             onClick={(e) => {
               e.preventDefault();
-              navigate("/");
+              nav("/");
             }}
           >
-            {t("哪里值得买", "Worthwhere")}
+            {english ? (
+              "Worthwhere"
+            ) : (
+              <>
+                哪里值得买 <span>Worthwhere</span>
+              </>
+            )}
           </a>
-          <nav aria-label={t("主导航", "Main navigation")}>
+          <nav>
             {[
-              ["/market", "市场观察", "Markets"],
-              ["/trade", "比价与模拟", "Compare & simulate"],
-              ["/agent", "开发者预览", "Developer preview"],
-            ].map(([p, z, e]) => (
+              ["/trade", "比价交易", "Compare & trade"],
+              ["/market", "全市场 Dashboard", "Market dashboard"],
+              ["/agent", "接入 AI Agent", "For AI agents"],
+            ].map(([to, z, e]) => (
               <a
-                key={p}
-                href={`#${p}?symbol=${state.symbol}&amount=${state.amount}`}
-                aria-current={state.page === p ? "page" : undefined}
-                className={state.page === p ? "active" : ""}
+                href={"#" + to}
+                className={page === to ? "active" : ""}
                 onClick={(ev) => {
                   ev.preventDefault();
-                  navigate(p);
+                  nav(to);
                 }}
+                key={to}
               >
                 {t(z, e)}
               </a>
             ))}
           </nav>
           <div className="header-actions">
-            <span className="badge demo">{t("快照演示", "Snapshot demo")}</span>
-            <div className="language">
+            <span className="badge demo">{t("text_001")}</span>
+            <div className="language" aria-label="Language">
               <button
-                aria-pressed={!en}
-                className={!en ? "selected" : ""}
-                onClick={() => setEn(false)}
+                className={!english ? "selected" : ""}
+                onClick={() => setEnglish(false)}
               >
                 中
               </button>
               <button
-                aria-pressed={en}
-                className={en ? "selected" : ""}
-                onClick={() => setEn(true)}
+                className={english ? "selected" : ""}
+                onClick={() => setEnglish(true)}
               >
                 EN
               </button>
             </div>
+            <button className="primary wallet" onClick={() => setWallet(true)}>
+              <Wallet size={16} />
+              {t("text_002")}
+            </button>
           </div>
         </header>
-        {state.invalid && (
-          <p role="alert" className="source-note">
-            {t(
-              "链接中的股票或预算无效，已恢复该项默认值。请重新选择。",
-              "Invalid stock or budget in this link. Default values are shown; please choose again.",
-            )}
-          </p>
-        )}
-        {state.page === "/" ? (
-          <Home {...state} en={en} update={update} navigate={navigate} />
-        ) : state.page === "/market" ? (
-          <Market {...state} update={update} navigate={navigate} />
-        ) : state.page === "/trade" ? (
+        {page === "/" ? (
+          <Home {...{ symbol, setSymbol, amount, setAmount, nav, english }} />
+        ) : page === "/trade" ? (
           <Trade
-            {...state}
-            update={update}
-            ledger={ledger}
-            setLedger={setLedger}
+            key={symbol}
+            {...{ symbol, setSymbol, amount, setAmount, english }}
           />
-        ) : state.page === "/agent" ? (
-          <Agent {...state} update={update} />
+        ) : page === "/market" ? (
+          <Market nav={nav} />
+        ) : page === "/agent" ? (
+          <Agent />
         ) : (
-          <main>
+          <section className="card notfound">
             <h1>404</h1>
-            <button onClick={() => navigate("/")}>
-              {t("返回首页", "Back home")}
-            </button>
-          </main>
+            <p>{t("text_003")}</p>
+            <button onClick={() => nav("/")}>{t("text_004")}</button>
+          </section>
         )}
         <footer>
-          <span>Worthwhere · {t("比赛预览", "Competition preview")}</span>
-          <span>
-            {t(
-              "本地模拟记录 · 无真实成交",
-              "Local simulation records · No real execution",
-            )}
-          </span>
+          <span>{t("text_005")}</span>
+          <span>{t("text_006")}</span>
         </footer>
       </div>
-    </Language.Provider>
-  );
-}
-type PageProps = ReturnType<typeof readLocation> & {
-  update: (s: string, a: number) => void;
-};
-type Nav = (p: string, s?: string, a?: number) => void;
-function Source({ market = false }: { market?: boolean }) {
-  const t = useT();
-  return (
-    <p className="source-note">
-      {t("快照时间", "Snapshot time")} ·{" "}
-      {(market ? raw.marketAsOf : snapshotTime)
-        .replace("T", " ")
-        .replace(/(\.\d+)?Z$/, "")}{" "}
-      UTC ·{" "}
-      {t(
-        "交付样本，来源待独立核验",
-        "Supplied samples; source verification pending",
+      {wallet && (
+        <div className="modal-backdrop" onClick={() => setWallet(false)}>
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wallet-title"
+            className="card modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Wallet />
+            <h2 id="wallet-title">{t("text_007")}</h2>
+            <p>{t("text_008")}</p>
+            <button
+              autoFocus
+              className="primary"
+              onClick={() => setWallet(false)}
+            >
+              {t("text_009")}
+            </button>
+          </section>
+        </div>
       )}
-    </p>
+    </Lang.Provider>
   );
 }
-function Issuer({ name }: { name: string }) {
+type Controls = {
+  symbol: string;
+  setSymbol: (s: string) => void;
+  amount: number;
+  setAmount: (n: number) => void;
+  english: boolean;
+};
+type Navigate = (to: string, symbol?: string) => void;
+function Snapshot({ estimate = false }: { estimate?: boolean }) {
+  const t = useText();
+  return (
+    <small className="source">
+      {t("text_010")}
+      {estimate && t("text_011")}
+    </small>
+  );
+}
+function Issuer({ q }: { q: { issuer: string; logo?: string | null } }) {
   return (
     <span className="issuer">
-      <i style={{ background: colors[name] }} />
-      {name}
+      <i style={{ background: colors[q.issuer] }} />
+      {q.issuer}
     </span>
   );
 }
-function reason(q: Ranked, t: ReturnType<typeof useT>) {
-  return q.reason === "whitelist"
-    ? t("样本标记为白名单限制", "Whitelist restriction in dataset")
-    : q.reason === "no-exit"
-      ? t("缺少有效卖价", "Missing valid sell estimate")
-      : q.reason === "exit-loss"
-        ? t("买卖价差超过 1%", "Buy/sell spread exceeds 1%")
-        : q.reason === "deviation"
-          ? t("偏离参考值超过 3%", "Reference deviation exceeds 3%")
-          : q.reason === "no-reference"
-            ? t("参考值缺失", "Missing reference")
-            : t("符合演示筛选规则", "Passes demo filters");
+function useQuotes(symbol: string, amount: number, english: boolean) {
+  const [shown, setShown] = useState<Ranked[]>([]),
+    [done, setDone] = useState(false),
+    [cycle, setCycle] = useState(0);
+  const result = quoteStock(symbol, amount),
+    key = JSON.stringify([symbol, amount, english, cycle]);
+  useEffect(() => {
+    setShown([]);
+    setDone(false);
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ordered = [...result.rows].sort((a, b) =>
+      a.issuer.localeCompare(b.issuer),
+    );
+    ordered.forEach((q, i) =>
+      timers.push(
+        setTimeout(
+          () => setShown((old) => [...old, q]),
+          reduced ? 0 : 700 + 420 * (i + 1) + (i % 2) * 110,
+        ),
+      ),
+    );
+    timers.push(
+      setTimeout(
+        () => {
+          setShown(result.rows);
+          setDone(true);
+        },
+        reduced ? 0 : 700 + 420 * ordered.length + 610,
+      ),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [key]);
+  return { ...result, shown, done, cycle, retry: () => setCycle((c) => c + 1) };
 }
-function Budget({
+function verdict(
+  q: ReturnType<typeof quoteStock>,
+  t: (z: string, e?: string) => string,
+) {
+  if (!q.best) return t("text_012");
+  if (!q.second) return t("text_013");
+  if (q.close)
+    return t(
+      `各家差不到 ${cash(Math.max(1, Math.ceil(q.gapUsd!)))}，选哪家都行`,
+      `Less than ${cash(Math.max(1, Math.ceil(q.gapUsd!)))} apart. Any of them is fine.`,
+    );
+  return t(
+    `去 ${q.best.issuer}，比第二名多拿 ${cash(q.gapUsd!)}`,
+    `Go with ${q.best.issuer}: ${cash(q.gapUsd!)} more than the runner-up`,
+  );
+}
+function Chips({
   symbol,
+  setSymbol,
   amount,
-  update,
-  onValid,
+  setAmount,
 }: {
   symbol: string;
+  setSymbol: (s: string) => void;
   amount: number;
-  update: PageProps["update"];
-  onValid?: (v: boolean) => void;
+  setAmount: (n: number) => void;
 }) {
-  const t = useT();
-  const [draft, setDraft] = useState(String(amount));
-  useEffect(() => {
-    setDraft(String(amount));
-    onValid?.(true);
-  }, [amount]);
-  const n = Number(draft),
-    valid =
-      draft.trim() !== "" && Number.isFinite(n) && n >= 1000 && n <= 50000;
   return (
-    <div className="budget">
-      <label>
-        {t("股票或 ETF", "Stock or ETF")}
-        <select value={symbol} onChange={(e) => update(e.target.value, amount)}>
-          {stocks.map((s) => (
-            <option key={s.tic} value={s.tic}>
-              {s.tic} · {t(s.cn, s.id)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {t("预算（USDC）", "Budget (USDC)")}
-        <input
-          type="number"
-          min="1000"
-          max="50000"
-          step="any"
-          value={draft}
-          aria-invalid={!valid}
-          aria-describedby="budget-help"
-          onChange={(e) => {
-            setDraft(e.target.value);
-            const n = Number(e.target.value),
-              ok =
-                e.target.value.trim() !== "" &&
-                Number.isFinite(n) &&
-                n >= 1000 &&
-                n <= 50000;
-            onValid?.(ok);
-            if (ok) update(symbol, n);
-          }}
-        />
-      </label>
+    <div className="chips-stack">
       <div className="chips">
-        {[1000, 10000, 50000].map((n) => (
+        {["NVDA", "AAPL", "TSLA", "SPY"].map((s) => (
           <button
-            key={n}
-            aria-pressed={amount === n && valid}
-            onClick={() => {
-              setDraft(String(n));
-              onValid?.(true);
-              update(symbol, n);
-            }}
+            aria-pressed={s === symbol}
+            key={s}
+            onClick={() => setSymbol(s)}
           >
-            {money(n, 0)}
+            {s}
           </button>
         ))}
       </div>
-      <small id="budget-help" className={!valid ? "error" : ""}>
-        {!valid
-          ? t(
-              "请输入 1,000 至 50,000；当前输入不生成订单。",
-              "Enter 1,000–50,000. Orders are disabled for this input.",
-            )
-          : t(
-              "样本只覆盖 1,000–50,000。其他金额需实时询价；区间内非样本金额使用插值估算。",
-              "Samples cover 1,000–50,000. Intermediate amounts are interpolated; other amounts need live quotes.",
-            )}
-      </small>
+      <div className="chips">
+        {[1000, 10000, 50000].map((n) => (
+          <button
+            aria-pressed={n === amount}
+            key={n}
+            onClick={() => setAmount(n)}
+          >
+            {cash(n)}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
-function Conclusion({ symbol, amount }: { symbol: string; amount: number }) {
-  const t = useT(),
-    q = quoteStock(symbol, amount);
+function QuoteLog({
+  q,
+  amount,
+  symbol,
+}: {
+  q: ReturnType<typeof useQuotes>;
+  amount: number;
+  symbol: string;
+}) {
+  const t = useText();
   return (
-    <div className="decision">
-      <small>{t("按演示规则筛选后的结果", "Result after demo filters")}</small>
-      <h2>
-        {q.best ? (
-          <>
-            <Issuer name={q.best.issuer} />{" "}
-            <span>
-              {t("估算数量最多", "has the highest estimated quantity")}
+    <div className="quote-log glass">
+      <div className="quote-heading">
+        <span>
+          {q.done
+            ? t(
+                `买 ${cash(amount)} ${symbol}，问了 ${q.rows.length} 家`,
+                `Buying ${cash(amount)} of ${symbol}, asked ${q.rows.length} issuers`,
+              )
+            : t(
+                `正在向 ${q.rows.length} 家发行方询价`,
+                `Asking ${q.rows.length} issuers for quotes`,
+              )}
+        </span>
+        <span>
+          {q.done ? t("text_014") : `${q.shown.length} / ${q.rows.length}`}
+        </span>
+      </div>
+      {q.rows.map((row) => {
+        const shown = q.shown.find((s) => s.issuer === row.issuer);
+        return (
+          <div
+            className={"quote-row " + (!shown ? "waiting" : "")}
+            key={row.issuer}
+          >
+            <Issuer q={row} />
+            <span className="num">
+              {shown
+                ? `${shown.shares.toFixed(3)} ${t("text_015")}`
+                : t("text_016")}
             </span>
-          </>
-        ) : (
-          t("这组样本不足以给出候选", "No candidate from these samples")
-        )}
-      </h2>
-      <p>
-        {q.best && q.second
-          ? t(
-              `${q.best.issuer} 比 ${q.second.issuer} 多 ${(q.best.shares - q.second.shares).toFixed(4)} 单位；按样本参考值折合 ${money(q.gapUsd!)}。`,
-              `${q.best.issuer} yields ${(q.best.shares - q.second.shares).toFixed(4)} more units than ${q.second.issuer}; ${money(q.gapUsd!)} at the sample reference value.`,
-            )
-          : t(
-              "只有一个或没有可比较的候选，无法判断相对优势。",
-              "Fewer than two candidates: no relative advantage can be established.",
-            )}
-      </p>
-      <small>
-        {t(
-          "比较不同发行方的代币，不等同于直接持有股票；数量按样本换算，权益、兑换比例和准入条件仍需核验。未纳入额外费用。",
-          "Compares issuer tokens, not direct stock ownership. Dataset quantity conversion, rights, redemption ratios and access terms require verification. Additional fees excluded.",
-        )}
-      </small>
+          </div>
+        );
+      })}
+      <div className={"verdict " + (q.done ? "visible" : "")}>
+        {q.done ? verdict(q, t) : "\u00a0"}
+      </div>
     </div>
   );
 }
 function Home({
   symbol,
+  setSymbol,
   amount,
-  update,
-  navigate,
-  en,
-}: PageProps & { navigate: Nav; en: boolean }) {
-  const showArt = useDesktopArt();
-  const t = useT(),
-    q = quoteStock(symbol, amount),
-    [valid, setValid] = useState(true);
+  setAmount,
+  nav,
+  english,
+}: Controls & { nav: Navigate }) {
+  const t = useText(),
+    q = useQuotes(symbol, amount, english);
   return (
     <main>
-      <section className="hero revised-hero">
+      <section className="hero">
         <div className="hero-copy">
-          <span className="eyebrow">
-            {t("同一标的，不同发行方", "One underlying. Different issuers.")}
-          </span>
           <h1>
-            {t("同样的预算，", "Same budget.")}
+            {t("text_017")}
             <br />
-            {t("买到多少？", "How much do you get?")}
+            {t("text_018")}
           </h1>
-          <p className="intro">
-            {t(
-              "先比较买入数量，再检查卖价差和交易限制。用一笔预算，理解差别。",
-              "Compare purchase quantities, sell-price gaps and restrictions. Start with one budget.",
-            )}
-          </p>
-          <Budget {...{ symbol, amount, update }} onValid={setValid} />
+          <p className="intro">{t("text_019")}</p>
+          <Chips {...{ symbol, setSymbol, amount, setAmount }} />
+          <QuoteLog {...{ q, amount, symbol }} />
           <div className="actions">
-            <button
-              className="primary"
-              disabled={!valid}
-              onClick={() => navigate("/trade")}
-            >
-              {t("查看比较结果", "Compare this budget")}
-              <ArrowRight size={18} />
+            <button className="primary" onClick={() => nav("/trade", symbol)}>
+              {t("text_020")}
+              <ArrowUpRight size={18} />
             </button>
-            <button onClick={() => navigate("/market")}>
-              {t("先看全部股票", "Explore all stocks")}
-            </button>
+            <button onClick={() => nav("/agent")}>{t("text_021")}</button>
           </div>
+          <Snapshot estimate />
         </div>
-        <div className="hero-result">
-          {showArt && (
-            <div className="hero-art" aria-hidden="true">
-              <Suspense fallback={<div className="prism" />}>
-                <Prism
-                  rows={q.rows.filter((r) => r.eligible)}
-                  completed
-                  english={en}
-                  cycle={0}
-                />
-              </Suspense>
+        <div className="hero-art">
+          <Suspense fallback={<div className="prism" />}>
+            <Prism
+              rows={q.shown}
+              completed={q.done}
+              english={english}
+              cycle={q.cycle + amount + symbol.charCodeAt(0)}
+            />
+          </Suspense>
+        </div>
+      </section>
+      <section className="home-section trends">
+        <h2>
+          {t("text_022")}
+          <br />
+          {t("text_023")}
+        </h2>
+        <div className="three-grid">
+          {[
+            [t("text_024"), t("text_025"), t("text_026")],
+            [t("text_027"), t("text_028"), t("text_029")],
+            [t("text_030"), t("text_031"), t("text_029")],
+          ].map(([n, label, date]) => (
+            <div className="glass stat" key={n}>
+              <strong>{n}</strong>
+              <p>{label}</p>
+              <small>{date}</small>
             </div>
-          )}
-          <div className="card">
-            {valid ? (
-              <Conclusion {...{ symbol, amount }} />
-            ) : (
-              <p>
-                {t(
-                  "修正预算后查看结果。",
-                  "Correct the budget to see results.",
-                )}
-              </p>
-            )}
-          </div>
+          ))}
         </div>
-      </section>
-      <Source />
-      <section className="home-section">
-        <div className="section-heading">
-          <div>
-            <h2>{t("先找到值得比较的标的", "Find a stock worth comparing")}</h2>
-            <p>
-              {t(
-                "同一预算下，候选之间能差多少？从全部覆盖股票里挑选。",
-                "How far apart are the candidates at this budget? Browse every covered stock.",
-              )}
-            </p>
-          </div>
-        </div>
-        <StockTable
-          {...{ symbol, amount }}
-          select={(s) => navigate("/trade", s)}
-        />
-      </section>
-      <section className="home-section two-grid">
-        <div>
-          <h2>
-            {t(
-              "便宜之外，还要看能否买、能否卖。",
-              "Price is only part of the decision.",
-            )}
-          </h2>
-          <p>
-            {t(
-              "不同发行方的代币有不同的准入和兑换条件。当前演示先展示样本中的价格差，再把限制和缺失信息放在同一张比较表里。",
-              "Issuer tokens have different access and redemption conditions. The demo shows sample price differences alongside restrictions and missing information.",
-            )}
-          </p>
-        </div>
-        <div className="card">
-          <h3>{t("这次演示可以做什么", "What you can try")}</h3>
-          <p>
-            {t(
-              "调整预算、比较发行方、记录模拟买入，再从持仓中模拟卖出。每一步都保留样本时间和估算依据。",
-              "Adjust a budget, compare issuers, record a simulated buy and sell an existing simulated lot. Sample times and estimation methods stay visible.",
-            )}
-          </p>
-          <button onClick={() => navigate("/trade")}>
-            {t("试一笔模拟交易", "Try a simulated order")}
+        <div className="ribbon">
+          <span>{t("text_032")}</span>
+          <button onClick={() => nav("/trade")}>
+            {t("text_033")}
+            <ArrowRight size={18} />
           </button>
         </div>
+        <small>{t("text_034")}</small>
+      </section>
+      <section className="home-section split">
+        <div>
+          <h2>
+            {t("text_035")}
+            <br />
+            {t("text_036")}
+          </h2>
+          <p>{t("text_037")}</p>
+          <p>
+            {t("text_038")} <b className="num">{cash(stocks[0].fair, 3)}</b>
+          </p>
+          <Snapshot />
+        </div>
+        <div className="price-map">
+          <div className="stock-node">
+            NVDA<small>{t("text_039")}</small>
+          </div>
+          <div className="map-links">
+            <svg viewBox="0 0 140 270" preserveAspectRatio="none">
+              <path d="M0 135 C70 135 55 40 140 40" stroke={colors.Backpack} />
+              <path d="M0 135 H140" stroke={colors.xStocks} />
+              <path d="M0 135 C70 135 55 230 140 230" stroke={colors.Ondo} />
+            </svg>
+          </div>
+          <div className="map-prices">
+            {quoteStock("NVDA", 10000)
+              .rows.slice(0, 3)
+              .map((row) => (
+                <div
+                  className="card"
+                  style={{ borderLeftColor: colors[row.issuer] }}
+                  key={row.issuer}
+                >
+                  <Issuer q={row} />
+                  <b className="num">{cash(row.price, 3)}</b>
+                </div>
+              ))}
+          </div>
+        </div>
+      </section>
+      <section className="home-section">
+        <h2>{t("text_040")}</h2>
+        <p>{t("text_041")}</p>
+        <div className="three-grid features">
+          {[
+            [t("text_042"), t("text_043")],
+            [t("text_044"), t("text_045")],
+            [t("text_046"), t("text_047")],
+          ].map(([title, body], i) => (
+            <div className="card" key={title}>
+              <MiniChart kind={i} />
+              <h3>{title}</h3>
+              <p>{body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="home-section">
+        <div className="section-heading">
+          <h2>{t("text_048")}</h2>
+          <Snapshot estimate />
+        </div>
+        <SpreadTable nav={nav} />
+        <button className="text-link" onClick={() => nav("/market")}>
+          {t("text_049")}
+          <ArrowRight size={16} />
+        </button>
+      </section>
+      <section className="safety">
+        {[
+          [Wallet, t("text_050")],
+          [Repeat2, t("text_051")],
+          [ShieldCheck, t("text_052")],
+        ].map(([Icon, label], i) => {
+          const I = Icon as typeof Wallet;
+          return (
+            <div key={i}>
+              <I size={22} />
+              <span>{label as string}</span>
+            </div>
+          );
+        })}
+      </section>
+      <section className="card agent-banner split">
+        <div>
+          <h2>{t("text_053")}</h2>
+          <p>{t("text_054")}</p>
+          <button className="primary" onClick={() => nav("/agent")}>
+            {t("text_055")}
+          </button>
+        </div>
+        <pre>{`GET /v1/quote?symbol=NVDA&amount=10000\n← 402  ${t("text_056")}  0.01 USDC\n→ ${t("text_057")}\n← 200 ${t("text_058")}`}</pre>
       </section>
     </main>
   );
 }
-function StockTable({
-  symbol,
-  amount,
-  select,
-}: {
-  symbol: string;
-  amount: number;
-  select: (s: string) => void;
-}) {
-  const t = useT(),
-    format = useMoney(),
-    [search, setSearch] = useState(""),
-    [sort, setSort] = useState("volume");
-  const rows = stocks
-    .map((s) => {
-      const q = quoteStock(s.tic, amount),
-        ok = q.rows.filter((r) => r.eligible);
-      return {
-        s,
-        q,
-        count: ok.length,
-        gap: ok.length > 1 ? (ok[0].shares - ok.at(-1)!.shares) * s.fair : null,
-      };
-    })
-    .filter(({ s }) =>
-      (s.tic + " " + s.cn + " " + s.id)
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-    )
-    .sort((a, b) =>
-      sort === "gap"
-        ? (b.gap ?? -1) - (a.gap ?? -1)
-        : sort === "symbol"
-          ? a.s.tic.localeCompare(b.s.tic)
-          : b.s.spotVolume - a.s.spotVolume,
-    );
+function MiniChart({ kind }: { kind: number }) {
   return (
-    <section>
-      <div className="table-tools">
-        <label>
-          {t("搜索股票", "Search stocks")}
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="NVDA, Apple…"
-          />
-        </label>
-        <label>
-          {t("排序", "Sort")}
-          <select value={sort} onChange={(e) => setSort(e.target.value)}>
-            <option value="volume">
-              {t("样本现货成交额", "Sample spot volume")}
-            </option>
-            <option value="gap">{t("候选差额", "Candidate difference")}</option>
-            <option value="symbol">{t("股票代码", "Ticker")}</option>
-          </select>
-        </label>
-        <small>
-          {t(
-            `预算 ${money(amount, 0)} · ${rows.length} 只标的`,
-            `${money(amount, 0)} budget · ${rows.length} stocks`,
-          )}
-        </small>
-      </div>
-      <div className="card table-wrap stock-list">
-        <table>
-          <caption className="source-note">
-            {t(
-              "成交额为市场快照；候选差额为报价样本估算，两组时间不同。差额只比较通过演示筛选的发行方。",
-              "Volume uses market samples; differences use quote estimates from a different timestamp. Only issuers passing demo filters are compared.",
-            )}
-          </caption>
-          <thead>
-            <tr>
-              {[
-                t("标的", "Stock"),
-                t("24 小时现货成交额", "24h spot volume"),
-                t("可比较 / 报价发行方", "Comparable / quoted issuers"),
-                t("最大数量差的参考价值", "Largest quantity gap at reference"),
-                t("查看", "Explore"),
-              ].map((x) => (
-                <th scope="col" key={x}>
-                  {x}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ s, count, q, gap }) => (
-              <tr
-                key={s.tic}
-                className={symbol === s.tic ? "selected-row" : ""}
-              >
-                <td>
-                  <b>{s.tic}</b>
-                  <small>{t(s.cn, s.id)}</small>
-                </td>
-                <td data-label={t("现货成交额", "Spot volume")}>
-                  {format(s.spotVolume)}
-                </td>
-                <td data-label={t("候选 / 报价", "Eligible / quoted")}>
-                  {count} / {q.rows.length}
-                </td>
-                <td data-label={t("估算差额", "Estimated gap")}>
-                  {gap === null ? t("不足两家", "Fewer than two") : money(gap)}
-                  <small>
-                    {gap !== null &&
-                      t("样本参考价值", "Sample reference value")}
-                  </small>
-                </td>
-                <td>
-                  <button onClick={() => select(s.tic)}>
-                    {t("查看", "Explore")}
-                    <ArrowUpRight size={14} />
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {rows.length === 0 && (
-          <p role="status">
-            {t(
-              "没有匹配的股票，换一个名称或代码。",
-              "No matching stocks. Try another name or ticker.",
-            )}
-          </p>
-        )}
-      </div>
-    </section>
-  );
-}
-function Market({
-  symbol,
-  amount,
-  update,
-  navigate,
-}: PageProps & { navigate: Nav }) {
-  const t = useT(),
-    format = useMoney(),
-    [detail, setDetail] = useState(false);
-  const volume = stocks.reduce((n, s) => n + s.spotVolume, 0);
-  return (
-    <main className="market">
-      <span className="eyebrow">
-        {t("覆盖样本总览", "Covered sample overview")}
-      </span>
-      <h1>
-        {t("先看市场，再看一只股票。", "The market first. Then a stock.")}
-      </h1>
-      <p>
-        {t(
-          "查看覆盖标的的成交活跃度，带着同一预算比较发行方。",
-          "Explore activity across covered stocks, then compare issuers at the same budget.",
-        )}
-      </p>
-      <div className="summary-strip">
-        <span>
-          <b>{stocks.length}</b> {t("只覆盖标的", "covered stocks")}
-        </span>
-        <span>
-          <b>{format(volume)}</b>{" "}
-          {t("样本 24 小时现货成交额", "sample 24h spot volume")}
-        </span>
-        <span>
-          {t(
-            "覆盖范围：交付样本中的股票与 ETF",
-            "Coverage: stocks and ETFs in the supplied dataset",
-          )}
-        </span>
-      </div>
-      <Source market />
-      <label className="inline-budget">
-        {t("比较预算", "Comparison budget")}
-        <select
-          value={amount}
-          onChange={(e) => update(symbol, +e.target.value)}
-        >
-          {[
-            1000,
-            10000,
-            50000,
-            ...(![1000, 10000, 50000].includes(amount) ? [amount] : []),
-          ].map((a) => (
-            <option key={a} value={a}>
-              {money(a, 0)}
-            </option>
+    <svg className="mini-chart" viewBox="0 0 300 100" aria-hidden="true">
+      {kind === 0 ? (
+        <>
+          {[240, 180, 120].map((w, i) => (
+            <rect
+              key={w}
+              x="0"
+              y={12 + i * 28}
+              width={w}
+              height="16"
+              rx="3"
+              fill={[colors.Backpack, colors.xStocks, colors.Ondo][i]}
+            />
           ))}
-        </select>
-      </label>
-      <StockTable
-        {...{ symbol, amount }}
-        select={(s) => {
-          update(s, amount);
-          setDetail(true);
-          setTimeout(
-            () =>
-              document
-                .getElementById("stock-detail")
-                ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-            0,
-          );
-        }}
-      />
-      {detail && (
-        <section id="stock-detail" className="home-section">
-          <div className="section-heading">
-            <h2>
-              {symbol} · {t("场所样本", "Venue samples")}
-            </h2>
-            <button
-              className="primary"
-              onClick={() => navigate("/trade", symbol)}
-            >
-              {t("比较发行方", "Compare issuers")}
-              <ArrowRight size={16} />
-            </button>
-          </div>
-          <VenueTable symbol={symbol} />
-        </section>
+        </>
+      ) : kind === 1 ? (
+        <>
+          <path d="M0 85 Q160 80 280 5" stroke={colors.Backpack} />
+          <path d="M0 45 L280 50" stroke={colors.Ondo} />
+          <circle cx="184" cy="47" r="9" stroke="var(--text)" />
+        </>
+      ) : (
+        <>
+          <rect x="0" y="45" width="280" height="12" rx="6" fill="var(--bg)" />
+          <rect x="90" y="45" width="95" height="12" fill="var(--line)" />
+          <path d="M140 25V80" stroke="var(--muted)" />
+          <circle cx="115" cy="51" r="10" fill="var(--text)" />
+        </>
       )}
-      <Source />
-    </main>
+    </svg>
   );
 }
-function VenueTable({ symbol }: { symbol: string }) {
-  const t = useT(),
-    format = useMoney(),
-    s = stocks.find((x) => x.tic === symbol)!;
+function SpreadTable({ nav }: { nav: Navigate }) {
+  const t = useText(),
+    rows = spreadRows().slice(0, 5),
+    max = rows[0]?.gap || 1;
   return (
-    <section className="card table-wrap">
-      <p>
-        {t(
-          "最新成交价用于观察场所差异，不能据此执行套利。缺少交易对标识的重复记录保留为独立样本，不相加。",
-          "Last trade prices show venue differences, not executable arbitrage. Repeated records without pair identifiers remain separate samples and are not added together.",
-        )}
-      </p>
-      <Source market />
+    <div className="card table-wrap">
       <table>
         <thead>
           <tr>
-            {[
-              t("记录 / 场所", "Record / venue"),
-              t("发行方", "Issuer"),
-              t("最新成交价", "Last trade"),
-              t("24 小时成交额", "24h volume"),
-              t("交易对标识", "Pair identifier"),
-            ].map((x) => (
-              <th scope="col" key={x}>
-                {x}
-              </th>
-            ))}
+            <th>{t("text_059")}</th>
+            <th>{t("text_060")}</th>
+            <th>{t("text_061")}</th>
+            <th>{t("text_062")}</th>
+            <th />
           </tr>
         </thead>
         <tbody>
-          {s.venues.map((v, i) => (
-            <tr key={i}>
+          {rows.map((s) => (
+            <tr key={s.symbol}>
               <td>
+                <b>{s.symbol}</b>
                 <small>
-                  #{i + 1} ·{" "}
-                  {v.type === "cex"
-                    ? t("中心化交易所", "Centralized exchange")
-                    : v.chain}
+                  {t(
+                    s.cn,
+                    stocks.find((x) => x.tic === s.symbol)?.id ?? s.symbol,
+                  )}
                 </small>
-                {v.venue}
               </td>
-              <td>{v.issuer}</td>
-              <td>{money(v.px, 3)}</td>
-              <td>{format(v.vol)}</td>
-              <td>{t("样本未提供", "Not supplied")}</td>
+              <td>
+                <Issuer q={s.best} />
+              </td>
+              <td>
+                <Issuer q={s.worst!} />
+              </td>
+              <td>
+                <div className="cost-bar">
+                  <b>{cash(s.gap)}</b>
+                  <span style={{ width: Math.max(2, (s.gap / max) * 130) }} />
+                </div>
+              </td>
+              <td>
+                <button
+                  className="text-link"
+                  onClick={() => nav("/trade", s.symbol)}
+                >
+                  {t("text_063")}
+                  <ArrowUpRight size={14} />
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
-    </section>
-  );
-}
-function Dialog({
-  title,
-  children,
-  onClose,
-}: {
-  title: string;
-  children: React.ReactNode;
-  onClose: () => void;
-}) {
-  const ref = useRef<HTMLDivElement>(null),
-    t = useT();
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement;
-    ref.current?.focus();
-    const old = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-      if (e.key === "Tab") {
-        const nodes = ref.current?.querySelectorAll<HTMLElement>(
-          "button:not(:disabled),input,a[href],select",
-        );
-        if (!nodes?.length) return;
-        const first = nodes[0],
-          last = nodes[nodes.length - 1];
-        if (
-          e.shiftKey &&
-          (document.activeElement === first ||
-            document.activeElement === ref.current)
-        ) {
-          e.preventDefault();
-          last.focus();
-        } else if (
-          !e.shiftKey &&
-          (document.activeElement === last ||
-            document.activeElement === ref.current)
-        ) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("keydown", key);
-      document.body.style.overflow = old;
-      previous?.focus();
-    };
-  }, []);
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        ref={ref}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="dialog-title"
-        className="card modal"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="section-heading">
-          <h2 id="dialog-title">{title}</h2>
-          <button aria-label={t("关闭", "Close")} onClick={onClose}>
-            <X size={18} />
-          </button>
-        </div>
-        {children}
-      </div>
     </div>
   );
 }
-function Trade({
-  symbol,
-  amount,
-  update,
-  ledger,
-  setLedger,
-}: PageProps & {
-  ledger: Ledger;
-  setLedger: React.Dispatch<React.SetStateAction<Ledger>>;
-}) {
-  const t = useT(),
-    q = quoteStock(symbol, amount);
-  const [selected, setSelected] = useState(""),
-    [valid, setValid] = useState(true),
-    [order, setOrder] = useState<{
-      row: Ranked;
-      symbol: string;
-      amount: number;
-    } | null>(null),
-    [sell, setSell] = useState<Lot | null>(null),
-    [notice, setNotice] = useState("");
-  const chosen =
-    q.rows.find((r) => r.issuer === selected && r.eligible) || q.best;
+function reason(row: Ranked, t: (a: string, b?: string) => string) {
+  switch (row.reason) {
+    case "whitelist":
+      return t("text_064");
+    case "no-exit":
+      return t("text_065");
+    case "exit-loss":
+      return t(
+        `卖回损耗 ${row.roundTripPct?.toFixed(2)}%`,
+        `Sell-back costs ${row.roundTripPct?.toFixed(2)}%`,
+      );
+    case "deviation":
+      return t("text_066");
+    case "no-reference":
+      return t("text_067");
+    default:
+      return "";
+  }
+}
+function Trade({ symbol, setSymbol, amount, setAmount, english }: Controls) {
+  const t = useText(),
+    [input, setInput] = useState(amount),
+    [side, setSide] = useState<"buy" | "sell">("buy"),
+    [receipt, setReceipt] = useState(false),
+    [slider, setSlider] = useState(0),
+    [open, setOpen] = useState(false);
+  const q = useQuotes(symbol, amount, english),
+    best = q.best;
+  const [seller, setSeller] = useState(q.stock.versions[0].iss);
   useEffect(() => {
-    setOrder(null);
-    setNotice("");
-  }, [symbol, amount, selected]);
-  function executeBuy() {
-    if (!order || !valid) return;
-    setLedger((old) => buyLot(old, order.symbol, order.row));
-    setNotice(
-      t(
-        `已记录模拟买入：${order.symbol} · ${order.row.issuer} · ${order.row.shares.toFixed(4)} 单位。`,
-        `Simulated buy recorded: ${order.symbol} · ${order.row.issuer} · ${order.row.shares.toFixed(4)} units.`,
-      ),
-    );
-    setOrder(null);
+    const id = setTimeout(() => {
+      setAmount(input);
+      setReceipt(false);
+      setSlider(0);
+    }, 350);
+    return () => clearTimeout(id);
+  }, [input]);
+  const chosen =
+    side === "buy" ? best : (q.rows.find((r) => r.issuer === seller) ?? best);
+  function confirm() {
+    if (q.done && chosen) {
+      setReceipt(true);
+      setSlider(0);
+    }
   }
-  function sellPrice(lot: Lot) {
-    const v = stocks
-      .find((s) => s.tic === lot.symbol)
-      ?.versions.find((v) => v.iss === lot.issuer);
-    return v ? interpolate(v.sell, lot.cost) : null;
-  }
+  const lossMax = Math.max(
+    1,
+    ...q.rows.map((r) => (best ? (best.shares - r.shares) * q.stock.fair : 0)),
+  );
   return (
-    <main className="trade-page">
-      <div className="page-intro">
-        <span className="eyebrow">
-          {t("比较 → 选择 → 确认模拟", "Compare → Choose → Confirm simulation")}
-        </span>
-        <h1>
-          {t("每一笔，先看清差别。", "See the difference before you decide.")}
-        </h1>
-        <Source />
-      </div>
-      <div className="trade-layout">
-        <aside>
-          <section className="card order-card">
-            <h3>{t("设置这一笔", "Set your order")}</h3>
-            <Budget {...{ symbol, amount, update }} onValid={setValid} />
-          </section>
-        </aside>
-        <div className="trade-content">
-          <section className="card">
-            {valid ? (
-              <Conclusion {...{ symbol, amount }} />
-            ) : (
-              <p role="alert">
-                {t(
-                  "预算无效，请先修正输入。",
-                  "Invalid budget. Correct the input first.",
+    <main className="trade-layout">
+      <aside>
+        <div className="card order-card">
+          <div className="segmented">
+            {(["buy", "sell"] as const).map((s) => (
+              <button
+                key={s}
+                className={s === side ? "selected" : ""}
+                onClick={() => {
+                  setSide(s);
+                  setReceipt(false);
+                  setSlider(0);
+                }}
+              >
+                {s === "buy" ? t("text_068") : t("text_069")}
+              </button>
+            ))}
+          </div>
+          <label>
+            {t("text_059")}
+            <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
+              {stocks.map((s) => (
+                <option key={s.tic} value={s.tic}>
+                  {s.tic} · {english ? s.id : s.cn}
+                </option>
+              ))}
+            </select>
+          </label>
+          {side === "sell" && (
+            <label>
+              {t("text_070")}
+              <select
+                value={seller}
+                onChange={(e) => {
+                  setSeller(e.target.value);
+                  setReceipt(false);
+                }}
+              >
+                {q.stock.versions.map((v) => (
+                  <option key={v.iss}>{v.iss}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className="amount-heading">
+            <label htmlFor="amount">{t("text_071")}</label>
+            <strong>{cash(input)}</strong>
+          </div>
+          <input
+            id="amount"
+            aria-label={t("text_072")}
+            type="range"
+            min="0"
+            max="100"
+            step="0.1"
+            value={(Math.log(input / 1000) / Math.log(50)) * 100}
+            onChange={(e) =>
+              setInput(
+                Math.round(
+                  (1000 * Math.pow(50, Number(e.target.value) / 100)) / 100,
+                ) * 100,
+              )
+            }
+          />
+          <div className="chips">
+            {[1000, 10000, 50000].map((n) => (
+              <button
+                key={n}
+                aria-pressed={input === n}
+                onClick={() => setInput(n)}
+              >
+                {compact(n)}
+              </button>
+            ))}
+          </div>
+          <button
+            className="full"
+            onClick={() => {
+              q.retry();
+              setReceipt(false);
+            }}
+          >
+            {q.done
+              ? t("text_073")
+              : t(
+                  `正在询价，已返回 ${q.shown.length} / ${q.rows.length}`,
+                  `Getting quotes, ${q.shown.length} / ${q.rows.length} back`,
                 )}
+          </button>
+          <Snapshot estimate />
+        </div>
+        <div className="card reference-card">
+          <small>{t("text_038")}</small>
+          <h3>{cash(q.stock.fair, 3)}</h3>
+          <p>{t("text_074")}</p>
+          <Snapshot />
+        </div>
+      </aside>
+      <div className="trade-content">
+        <section
+          className={"card conclusion glass " + (receipt ? "receipt" : "")}
+          aria-live="polite"
+        >
+          {receipt ? (
+            <>
+              <Check size={32} />
+              <h2>
+                {t(
+                  `已模拟${side === "buy" ? "买入" : "卖出"} ${chosen?.shares.toFixed(3)} 股 ${symbol}`,
+                  `Simulated ${side}: ${chosen?.shares.toFixed(3)} ${symbol} shares`,
+                )}
+              </h2>
+              <p>{t("text_075")}</p>
+              <button onClick={() => setReceipt(false)}>{t("text_009")}</button>
+            </>
+          ) : !q.done ? (
+            <>
+              <h2>
+                {t(
+                  `正在问 ${q.rows.length} 家发行方`,
+                  `Asking ${q.rows.length} issuers`,
+                )}
+              </h2>
+              <progress value={q.shown.length} max={q.rows.length} />
+              <QuoteLog {...{ q, amount, symbol }} />
+            </>
+          ) : (
+            <>
+              <div className="conclusion-top">
+                <div>
+                  <small>
+                    {t(
+                      `买 ${cash(amount)} ${symbol}，快照估算`,
+                      `Buying ${cash(amount)} of ${symbol} · snapshot estimate`,
+                    )}
+                  </small>
+                  <h2>{chosen?.issuer ?? t("text_076")}</h2>
+                  <h3>
+                    {side === "buy"
+                      ? verdict(q, t)
+                      : t(
+                          `模拟持有 ${chosen?.shares.toFixed(3)} 股，按快照卖价估算`,
+                          `Simulated holding: ${chosen?.shares.toFixed(3)} shares, estimated from snapshot sell prices`,
+                        )}
+                  </h3>
+                  <p>
+                    {t("text_077")} {chosen?.roundTripPct?.toFixed(2) ?? "—"}%
+                  </p>
+                  <p>
+                    {t("text_078")} {chosen?.deviation?.toFixed(2) ?? "—"}%
+                  </p>
+                </div>
+                <div className="trade-prism">
+                  <Suspense fallback={null}>
+                    <Prism
+                      rows={q.rows}
+                      completed
+                      english={english}
+                      cycle={amount}
+                    />
+                  </Suspense>
+                </div>
+              </div>
+              <div className="confirm">
+                <label htmlFor="confirm">
+                  {t(
+                    `滑到最右，${side === "buy" ? "买入" : "卖出"} ${chosen?.shares.toFixed(3) ?? "—"} 股（模拟）`,
+                    `Slide to ${side} ${chosen?.shares.toFixed(3) ?? "—"} shares (simulated)`,
+                  )}
+                </label>
+                <input
+                  id="confirm"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={slider}
+                  disabled={!chosen}
+                  onChange={(e) => {
+                    const n = +e.target.value;
+                    setSlider(n);
+                    if (n >= 96) confirm();
+                  }}
+                  onPointerUp={() => setSlider(0)}
+                />
+                <small>{t("text_079")}</small>
+              </div>
+            </>
+          )}
+        </section>
+        <section className="card">
+          <div className="section-heading">
+            <h3>{t("text_080")}</h3>
+            <small>{t("text_081")}</small>
+          </div>
+          {q.rows.map((row) => {
+            const available = q.shown.some((r) => r.issuer === row.issuer),
+              loss = best
+                ? Math.max(0, (best.shares - row.shares) * q.stock.fair)
+                : 0;
+            return (
+              <div className="comparison-row" key={row.issuer}>
+                <div>
+                  <Issuer q={row} />
+                  <small>{reason(row, t) || t("text_082")}</small>
+                </div>
+                <b>
+                  {available ? row.shares.toFixed(3) : "—"}{" "}
+                  <small>{t("text_015")}</small>
+                </b>
+                <div className="track">
+                  <span
+                    style={{
+                      width: available
+                        ? `${Math.min(100, (loss / lossMax) * 100)}%`
+                        : 0,
+                      background: colors[row.issuer],
+                    }}
+                  />
+                </div>
+                <span>
+                  {available
+                    ? row === best
+                      ? t("text_083")
+                      : cash(loss)
+                    : "—"}
+                </span>
+              </div>
+            );
+          })}
+        </section>
+        <button className="mobile-details full" onClick={() => setOpen(!open)}>
+          {t("text_084")}
+          <ChevronDown size={18} />
+        </button>
+        <div className={"trade-details " + (open ? "open" : "")}>
+          <VenueTable symbol={symbol} nav={() => {}} />
+          <div className="two-grid">
+            <section className="card">
+              <h3>{t("text_046")}</h3>
+              <p>
+                {best
+                  ? t(
+                      `和参考价比${best.deviation! < 0 ? "便宜" : "贵"} ${Math.abs(best.deviation!).toFixed(2)}%`,
+                      `${Math.abs(best.deviation!).toFixed(2)}% ${best.deviation! < 0 ? "cheaper" : "pricier"} than reference`,
+                    )
+                  : t("text_085")}
               </p>
-            )}
-          </section>
-          <section className="card table-wrap issuer-list">
-            <h3>{t("选择发行方", "Choose an issuer")}</h3>
-            <p className="source-note">
-              {t(
-                "“可选择”仅代表通过演示筛选。白名单、卖价缺失、买卖价差 >1% 或参考偏离 >3% 的样本不参与推荐。",
-                "Selectable means passing demo filters only. Whitelist restrictions, missing sell prices, spreads >1% or reference deviation >3% exclude a sample.",
-              )}
-            </p>
+              <div className="gauge">
+                <div />
+                <i
+                  style={{
+                    left: `${50 + Math.max(-1, Math.min(1, best?.deviation || 0)) * 50}%`,
+                    background: colors[best?.issuer || "Backpack"],
+                  }}
+                />
+              </div>
+              <div className="spread-labels">
+                <small>{t("text_086")}</small>
+                <small>{t("text_087")}</small>
+              </div>
+              <Snapshot />
+            </section>
+            <section className="card">
+              <h3>{t("text_088")}</h3>
+              <AmountChart symbol={symbol} amount={amount} />
+              <small>{t("text_089")}</small>
+            </section>
+          </div>
+          <section className="card table-wrap">
             <table>
               <thead>
                 <tr>
                   {[
-                    t("发行方 / 代币", "Issuer / token"),
-                    t("估算数量", "Estimated units"),
-                    t("相对第一候选", "Versus first candidate"),
-                    t("买卖价差估算", "Buy/sell spread estimate"),
-                    t("选择", "Select"),
-                  ].map((x) => (
-                    <th scope="col" key={x}>
-                      {x}
-                    </th>
+                    t("text_090"),
+                    t("text_091"),
+                    t("text_092"),
+                    t("text_093"),
+                    t("text_094"),
+                    t("text_095"),
+                  ].map((s) => (
+                    <th key={s}>{s}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {q.rows.map((row) => (
-                  <tr
-                    key={row.issuer}
-                    className={
-                      chosen?.issuer === row.issuer ? "selected-row" : ""
-                    }
-                  >
+                  <tr key={row.issuer}>
                     <td>
-                      <Issuer name={row.issuer} />
-                      <small>
-                        {
-                          q.stock.versions.find((v) => v.iss === row.issuer)
-                            ?.sym
-                        }
-                      </small>
-                      <small>{reason(row, t)}</small>
+                      <Issuer q={row} />
                     </td>
-                    <td data-label={t("估算数量", "Estimated units")}>
-                      {valid ? row.shares.toFixed(4) : "—"}
-                    </td>
-                    <td
-                      data-label={t("与第一候选差额", "Gap to first candidate")}
-                    >
-                      {!valid || !row.eligible
-                        ? t("不参与比较", "Not compared")
-                        : row.issuer === q.best?.issuer
-                          ? t("数量最多", "Highest quantity")
-                          : money((q.best!.shares - row.shares) * q.stock.fair)}
-                      <small>
-                        {row.eligible &&
-                          t("按样本参考值折算", "At sample reference value")}
-                      </small>
-                    </td>
-                    <td data-label={t("买卖价差", "Buy/sell spread")}>
-                      {row.roundTripPct === null
-                        ? "—"
-                        : row.roundTripPct.toFixed(2) + "%"}
-                      <small>
-                        {t(
-                          "非同数量往返实测",
-                          "Not a same-size round-trip quote",
-                        )}
-                      </small>
-                    </td>
+                    <td>{cash(row.price, 3)}</td>
+                    <td>{row.shares.toFixed(3)}</td>
+                    <td>{row.roundTripPct?.toFixed(2) ?? "—"}%</td>
+                    <td>{row.holders?.toLocaleString() ?? "—"}</td>
                     <td>
-                      <button
-                        disabled={!valid || !row.eligible}
-                        aria-pressed={chosen?.issuer === row.issuer}
-                        onClick={() => setSelected(row.issuer)}
+                      <a
+                        href={"https://solscan.io/token/" + row.mint}
+                        target="_blank"
+                        rel="noreferrer"
                       >
-                        {chosen?.issuer === row.issuer ? (
-                          <>
-                            <Check size={14} />
-                            {t("已选择", "Selected")}
-                          </>
-                        ) : (
-                          t("选择", "Select")
-                        )}
-                      </button>
+                        {row.mint.slice(0, 4)}…{row.mint.slice(-4)}{" "}
+                        <ExternalLink size={12} />
+                      </a>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {q.rows.length === 0 && (
-              <p>{t("此金额没有可用样本。", "No samples for this amount.")}</p>
-            )}
-          </section>
-          <section className="card order-summary">
-            <div>
-              <small>{t("当前选择", "Your selection")}</small>
-              <h3>
-                {chosen
-                  ? `${symbol} · ${chosen.issuer}`
-                  : t("暂无候选", "No candidate")}
-              </h3>
-              <p>
-                {valid && chosen
-                  ? t(
-                      `预算 ${money(amount)} USDC，估算 ${chosen.shares.toFixed(4)} 单位。`,
-                      `${money(amount)} USDC budget; ${chosen.shares.toFixed(4)} estimated units.`,
-                    )
-                  : t(
-                      "修正预算或选择其他标的。",
-                      "Correct the budget or try another stock.",
-                    )}
-              </p>
-              <small>
-                {t(
-                  "费用明细未提供；这里记录演示持仓，不连接钱包。",
-                  "Fee details unavailable. Records a demo holding; no wallet connection.",
-                )}
-              </small>
-            </div>
-            <button
-              className="primary"
-              disabled={!valid || !chosen}
-              onClick={() =>
-                chosen && setOrder({ row: chosen, symbol, amount })
-              }
-            >
-              {t("检查模拟订单", "Review simulated order")}
-              <ArrowRight size={16} />
-            </button>
-          </section>
-          {notice && (
-            <p className="card receipt" role="status">
-              {notice}
-            </p>
-          )}
-          <details className="card">
-            <summary>
-              {t(
-                "查看估算方法与代币地址",
-                "Estimation method and token addresses",
-              )}
-            </summary>
-            <p>
-              {t(
-                "买价和卖价分别来自 1,000 / 10,000 / 50,000 USDC 三档样本。中间金额按金额对数插值。数量 = 预算 ÷ 买价；买卖价差 = 1 − 卖价 ÷ 买价。参考值是交付数据字段，并非经过核验的股票公允价值。",
-                "Buy and sell prices use 1,000 / 10,000 / 50,000 USDC samples. Intermediate amounts use log-size interpolation. Units = budget / buy price; spread = 1 − sell / buy. The supplied reference is not verified equity fair value.",
-              )}
-            </p>
-            {q.rows.map((r) => (
-              <p key={r.mint}>
-                <Issuer name={r.issuer} />{" "}
-                <a
-                  className="address-link"
-                  href={"https://solscan.io/token/" + r.mint}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {r.mint} ↗
-                </a>
-              </p>
-            ))}
-          </details>
-        </div>
-      </div>
-      <section className="home-section">
-        <h2>{t("本次会话的模拟持仓", "Simulated holdings in this session")}</h2>
-        <p>
-          {t(
-            "买入后才能卖出。本演示按每笔买入的原预算匹配卖价样本，只支持整笔卖出；记录保存在当前浏览器标签页。",
-            "Buy before selling. Each lot uses the sell sample at its original budget and can only be sold in full. Records are stored in this browser tab.",
-          )}
-        </p>
-        <div className="card table-wrap">
-          {ledger.lots.length === 0 ? (
-            <p>
-              {t(
-                "还没有模拟持仓。完成上方模拟买入后会显示在这里。",
-                "No simulated holdings yet. Complete a simulated buy above.",
-              )}
-            </p>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  {[
-                    t("标的 / 发行方", "Stock / issuer"),
-                    t("数量", "Units"),
-                    t("模拟成本", "Simulated cost"),
-                    t("预计卖回", "Estimated proceeds"),
-                    t("操作", "Action"),
-                  ].map((x) => (
-                    <th scope="col" key={x}>
-                      {x}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {ledger.lots.map((l) => {
-                  const px = sellPrice(l);
-                  return (
-                    <tr key={l.id}>
-                      <td>
-                        {l.symbol}
-                        <small>{l.issuer}</small>
-                      </td>
-                      <td>{l.units.toFixed(4)}</td>
-                      <td>{money(l.cost)}</td>
-                      <td>
-                        {px === null
-                          ? t("样本缺失", "Missing sample")
-                          : money(l.units * px)}
-                      </td>
-                      <td>
-                        <button
-                          disabled={px === null}
-                          onClick={() => setSell(l)}
-                        >
-                          {t("模拟卖出整笔", "Simulate full sale")}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
-        <details className="card">
-          <summary>
-            {t(
-              `模拟记录（${ledger.history.length}）`,
-              `Simulation history (${ledger.history.length})`,
-            )}
-          </summary>
-          {ledger.history.map((h) => (
-            <p key={h.id}>
-              {h.symbol} · {h.issuer} ·{" "}
-              {h.side === "buy" ? t("买入", "Buy") : t("卖出", "Sell")} ·{" "}
-              {h.units.toFixed(4)} · {money(h.cash)} USDC{" "}
-              <small>{h.time}</small>
-            </p>
-          ))}
-        </details>
-      </section>
-      {order && (
-        <Dialog
-          title={t("确认模拟买入", "Confirm simulated buy")}
-          onClose={() => setOrder(null)}
-        >
-          <dl className="order-facts">
-            <dt>{t("标的 / 发行方", "Stock / issuer")}</dt>
-            <dd>
-              {order.symbol} · {order.row.issuer}
-            </dd>
-            <dt>{t("模拟支出", "Simulated spend")}</dt>
-            <dd>{money(order.amount)} USDC</dd>
-            <dt>{t("估算数量", "Estimated units")}</dt>
-            <dd>{order.row.shares.toFixed(4)}</dd>
-            <dt>{t("额外费用", "Additional fees")}</dt>
-            <dd>{t("未知，未计入", "Unknown, excluded")}</dd>
-          </dl>
-          <Source />
-          <button className="primary full" onClick={executeBuy}>
-            {t("确认，记入模拟持仓", "Confirm simulated buy")}
-          </button>
-        </Dialog>
-      )}
-      {sell && (
-        <Dialog
-          title={t("确认模拟卖出", "Confirm simulated sale")}
-          onClose={() => setSell(null)}
-        >
-          <p>
-            {sell.symbol} · {sell.issuer} · {sell.units.toFixed(4)}{" "}
-            {t("单位", "units")}
-          </p>
-          <h3>
-            {t("估算卖回", "Estimated proceeds")}{" "}
-            {money(sell.units * (sellPrice(sell) ?? 0))} USDC
-          </h3>
-          <p>
-            {t(
-              "按原买入预算档位的卖价估算，未计额外费用，也没有请求实时卖出报价。",
-              "Uses the sell estimate at the original purchase budget. Additional fees excluded; no live sell quote requested.",
-            )}
-          </p>
-          <button
-            className="primary full"
-            onClick={() => {
-              const px = sellPrice(sell);
-              if (px === null) return;
-              setLedger((old) => sellLot(old, sell.id, px));
-              setNotice(
-                t(
-                  "模拟卖出已记录，持仓已扣除。",
-                  "Simulated sale recorded; holding removed.",
-                ),
-              );
-              setSell(null);
-            }}
-          >
-            {t("确认模拟卖出", "Confirm simulated sale")}
-          </button>
-        </Dialog>
-      )}
-    </main>
-  );
-}
-function Agent({ symbol, amount, update }: PageProps) {
-  const t = useT(),
-    [output, setOutput] = useState<string | null>(null),
-    [valid, setValid] = useState(true);
-  useEffect(() => setOutput(null), [symbol, amount]);
-  return (
-    <main className="agent-page">
-      <span className="eyebrow">{t("开发者预览", "Developer preview")}</span>
-      <h1>{t("先检查结构化结果。", "Inspect the structured result.")}</h1>
-      <p>
-        {t(
-          "这里直接运行浏览器内的快照计算。线上 API、x402 付款和可签名交易尚未接入。",
-          "This runs snapshot calculations in your browser. A hosted API, x402 payments and signable transactions are not connected.",
-        )}
-      </p>
-      <div className="two-grid">
-        <section className="card">
-          <Budget
-            {...{ symbol, amount, update }}
-            onValid={(v) => {
-              setValid(v);
-              if (!v) setOutput(null);
-            }}
-          />
-          <button
-            className="primary"
-            disabled={!valid}
-            onClick={() => {
-              const q = quoteStock(symbol, amount);
-              setOutput(
-                JSON.stringify(
+            <details>
+              <summary>{t("text_096")}</summary>
+              <pre>
+                {JSON.stringify(
                   {
-                    mode: "snapshot-estimate",
-                    sourceVerified: false,
                     asOf: snapshotTime,
-                    symbol,
-                    amountUsdc: amount,
-                    feesIncluded: false,
-                    best: q.best?.issuer ?? null,
-                    rows: q.rows,
-                    transaction: null,
+                    kind: "snapshot-estimate",
+                    amount,
+                    ranking: q.rows,
                   },
                   null,
                   2,
-                ),
-              );
-            }}
-          >
-            {t("生成本地示例", "Generate local example")}
-          </button>
-          <Source />
-        </section>
-        <section className="card">
-          <h3>{t("结构化结果", "Structured result")}</h3>
-          <pre aria-live="polite">
-            {output ||
-              t(
-                "选择标的和预算后生成示例。",
-                "Choose a stock and budget, then generate an example.",
-              )}
-          </pre>
-        </section>
+                )}
+              </pre>
+            </details>
+          </section>
+        </div>
       </div>
+    </main>
+  );
+}
+function AmountChart({ symbol, amount }: { symbol: string; amount: number }) {
+  const s = stocks.find((s) => s.tic === symbol)!;
+  const deviations = s.versions
+    .filter((v) => v.iss !== "Securitize")
+    .flatMap((v) =>
+      v.buy
+        .filter((p): p is number => p !== null)
+        .map((p) => ((p ?? s.fair) / s.fair - 1) * 100),
+    );
+  const lo = Math.min(-0.2, ...deviations),
+    hi = Math.max(0.2, ...deviations),
+    y = (v: number) => 120 - ((v - lo) / (hi - lo)) * 100;
+  return (
+    <svg
+      className="amount-chart"
+      viewBox="0 0 400 160"
+      role="img"
+      aria-label="Price deviation by order size"
+    >
+      <path d={`M35 ${y(0)}H340`} stroke="var(--line-strong)" />
+      <path
+        d={`M${35 + (Math.log(amount / 1000) / Math.log(50)) * 300} 10V125`}
+        stroke="var(--muted)"
+        strokeDasharray="4 4"
+      />
+      {s.versions
+        .filter((v) => v.iss !== "Securitize")
+        .map((v) => (
+          <g key={v.iss}>
+            <polyline
+              fill="none"
+              stroke={colors[v.iss]}
+              strokeWidth="2"
+              points={v.buy
+                .map((p, i) =>
+                  p === null
+                    ? ""
+                    : `${[35, 211, 335][i]},${y((p / s.fair - 1) * 100)}`,
+                )
+                .join(" ")}
+            />
+            <text
+              x="342"
+              y={y(((v.buy[2] ?? s.fair) / s.fair - 1) * 100)}
+              fill={colors[v.iss]}
+              fontSize="9"
+            >
+              {v.iss}
+            </text>
+          </g>
+        ))}
+      {[1000, 10000, 50000].map((n, i) => (
+        <text
+          key={n}
+          x={[35, 211, 335][i]}
+          y="150"
+          fill="var(--muted)"
+          fontSize="11"
+        >
+          {compact(n)}
+        </text>
+      ))}
+      <text x="0" y="18" fill="var(--muted)" fontSize="10">
+        {hi.toFixed(1)}%
+      </text>
+      <text x="0" y="123" fill="var(--muted)" fontSize="10">
+        {lo.toFixed(1)}%
+      </text>
+    </svg>
+  );
+}
+function VenueTable({ symbol, nav }: { symbol: string; nav: Navigate }) {
+  const t = useText(),
+    s = stocks.find((s) => s.tic === symbol)!;
+  return (
+    <section className="card table-wrap">
+      <h3>
+        {t(
+          `同一只 ${symbol}，全网各卖多少`,
+          `The same ${symbol}, across venues`,
+        )}
+      </h3>
+      <p className="source">{t("text_097")}</p>
+      <table>
+        <thead>
+          <tr>
+            {[
+              t("text_098"),
+              t("text_099"),
+              t("text_100"),
+              t("text_101"),
+              t("text_102"),
+              t("text_103"),
+            ].map((s) => (
+              <th key={s}>{s}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {s.venues.map((v, i) => {
+            const dev = (v.px / s.fair - 1) * 100;
+            return (
+              <tr key={i}>
+                <td>
+                  <span className="chain-tag">
+                    {v.type === "cex" ? t("text_104") : v.chain}
+                  </span>{" "}
+                  {v.venue}
+                </td>
+                <td>{v.issuer}</td>
+                <td>{cash(v.px, 3)}</td>
+                <td
+                  style={{
+                    color: dev < 0 ? "var(--cheaper)" : "var(--pricier)",
+                  }}
+                >
+                  {dev > 0 ? "+" : ""}
+                  {dev.toFixed(2)}%
+                </td>
+                <td>{compact(v.vol)}</td>
+                <td>{v.spread?.toFixed(2) ?? "—"}%</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+function Market({ nav }: { nav: Navigate }) {
+  const t = useText(),
+    [symbol, setSymbol] = useState("NVDA");
+  const spot = stocks.reduce((a, s) => a + s.spotVolume, 0),
+    perp = stocks.reduce((a, s) => a + s.perpVol, 0);
+  return (
+    <main className="market">
+      <h1>{t("text_105")}</h1>
+      <p>{t("text_106")}</p>
+      <Snapshot />
+      <div className="four-grid kpis">
+        {[
+          [compact(marketSnapshot.marketCap), t("text_107")],
+          [compact(marketSnapshot.spotVolume), t("text_108")],
+          ["46 : 54", t("text_109")],
+          ["9×", t("text_110")],
+        ].map(([v, l]) => (
+          <div className="card" key={l}>
+            <small>{l}</small>
+            <strong>{v}</strong>
+            <Snapshot />
+          </div>
+        ))}
+      </div>
+      <div className="two-grid">
+        <Leader
+          title={t("text_111")}
+          rows={marketSnapshot.CEX.map((r) => [
+            String(r[0]),
+            Number(r[1]) * 1e6,
+          ])}
+          note={t("text_112")}
+        />
+        <Leader
+          title={t("text_113")}
+          rows={marketSnapshot.CHN.map((r) => [
+            String(r[0]),
+            Number(r[1]) * 1e6,
+          ])}
+          note={t("text_114")}
+        />
+      </div>
+      <div className="market-select">
+        <label>
+          {t("text_115")}{" "}
+          <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
+            {stocks.map((s) => (
+              <option key={s.tic}>{s.tic}</option>
+            ))}
+          </select>
+        </label>
+        <button onClick={() => nav("/trade", symbol)}>
+          {t("text_116")}
+          <ArrowUpRight size={16} />
+        </button>
+      </div>
+      <VenueTable symbol={symbol} nav={nav} />
+      <div className="two-grid">
+        <section className="card">
+          <h3>{t("text_117")}</h3>
+          <HistoryChart />
+          <small>{t("text_118")}</small>
+        </section>
+        <Leader
+          title={t("text_119")}
+          rows={stocks
+            .map((s) => [s.tic, s.perpVol / s.spotVolume] as [string, number])
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 8)}
+          ratio
+          note={t("text_120")}
+        />
+      </div>
+      <button className="text-link" onClick={() => nav("/agent")}>
+        {t("text_121")}
+        <ArrowRight size={18} />
+      </button>
+    </main>
+  );
+}
+function HistoryChart() {
+  return (
+    <svg
+      viewBox="0 0 500 230"
+      className="history-chart"
+      role="img"
+      aria-label="Historical tokenized stock market cap milestones"
+    >
+      <path d="M45 25H460 M45 110H460 M45 190H460" stroke="var(--line)" />
+      <path
+        d="M45 190 L220 159 L340 116 L460 30 L460 190Z"
+        fill="var(--xstocks)"
+        opacity=".12"
+      />
+      <path
+        d="M45 190 L220 159 L340 116 L460 30"
+        fill="none"
+        stroke="var(--xstocks)"
+        strokeWidth="2"
+      />
+      {[
+        [45, 190, "2025.1", "$30M"],
+        [220, 159, "2026.1", "$960M"],
+        [340, 116, "2026.7", "$2.3B"],
+        [460, 30, "2026.11", "~$4.7B"],
+      ].map(([x, y, date, value]) => (
+        <g key={String(date)}>
+          <circle cx={x} cy={y} r="4" fill="var(--text)" />
+          <text
+            x={x}
+            y={Number(y) - 12}
+            textAnchor="middle"
+            fill="var(--text)"
+            fontSize="12"
+          >
+            {value}
+          </text>
+          <text
+            x={x}
+            y="216"
+            textAnchor="middle"
+            fill="var(--muted)"
+            fontSize="11"
+          >
+            {date}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+function Leader({
+  title,
+  rows,
+  ratio = false,
+  note,
+}: {
+  title: string;
+  rows: [string, number][];
+  ratio?: boolean;
+  note: string;
+}) {
+  return (
+    <section className="card leader">
+      <h3>{title}</h3>
+      <small>{note}</small>
+      {rows.map(([name, value], i) => (
+        <div className="leader-row" key={name}>
+          <small>{i + 1}</small>
+          <b
+            style={{ color: name === "Solana" ? "var(--backpack)" : undefined }}
+          >
+            {name}
+          </b>
+          <div className="track">
+            <span
+              style={{
+                width: `${(value / rows[0][1]) * 100}%`,
+                background:
+                  ratio || name === "Solana"
+                    ? "var(--backpack)"
+                    : name === "Base"
+                      ? "var(--xstocks)"
+                      : "var(--text)",
+              }}
+            />
+          </div>
+          <span>{ratio ? value.toFixed(1) + "×" : compact(value)}</span>
+        </div>
+      ))}
+    </section>
+  );
+}
+function Agent() {
+  const t = useText(),
+    [symbol, setSymbol] = useState("NVDA"),
+    [amount, setAmount] = useState(10000),
+    [step, setStep] = useState(0),
+    [tab, setTab] = useState("curl");
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const result = quoteStock(symbol, amount);
+  function play() {
+    timers.current.forEach(clearTimeout);
+    setStep(0);
+    for (let i = 1; i <= 8; i++)
+      timers.current.push(setTimeout(() => setStep(i), i * 500));
+  }
+  const logs = [
+    `$ GET /v1/quote?symbol=${symbol}&amount=${amount}`,
+    `← 402 Payment Required · ${t("text_122")}`,
+    `  0.01 USDC · Solana`,
+    t("text_123"),
+    `← 200 OK · ${t("text_014")}`,
+    `  best: ${result.best?.issuer ?? "none"} · ${result.best?.shares.toFixed(3) ?? "—"} shares`,
+    `  as_of: ${snapshotTime}`,
+    `  tx: null (${t("text_001")})`,
+  ];
+  const code =
+    tab === "curl"
+      ? `# ${t("text_124")}\ncurl "https://<preview-host>/v1/quote?symbol=NVDA&amount=10000"`
+      : tab === "TypeScript"
+        ? `// ${t("text_125")}\nconst response = await fetch('/v1/quote?symbol=NVDA&amount=10000');\nconst result = await response.json();`
+        : JSON.stringify(
+            {
+              mode: "snapshot",
+              as_of: snapshotTime,
+              symbol,
+              amount_usdc: amount,
+              best: result.best
+                ? { issuer: result.best.issuer, shares: result.best.shares }
+                : null,
+              tx: null,
+            },
+            null,
+            2,
+          );
+  return (
+    <main className="agent-page">
+      <section className="split agent-hero">
+        <div>
+          <h1>
+            {t("text_126")}
+            <br />
+            {t("text_127")}
+          </h1>
+          <p>{t("text_128")}</p>
+          <div className="actions">
+            <button
+              className="primary"
+              onClick={() => {
+                document
+                  .getElementById("try")
+                  ?.scrollIntoView({ behavior: "smooth" });
+                play();
+              }}
+            >
+              {t("text_129")}
+            </button>
+            <a
+              href="#/agent"
+              onClick={(e) => {
+                e.preventDefault();
+                document
+                  .getElementById("api")
+                  ?.scrollIntoView({ behavior: "smooth" });
+              }}
+              className="button"
+            >
+              {t("text_130")}
+            </a>
+          </div>
+          <div className="agent-spec">
+            <b>
+              0.01 USDC<small>{t("text_131")}</small>
+            </b>
+            <b>
+              x402<small>{t("text_132")}</small>
+            </b>
+            <b>
+              Solana<small>{t("text_133")}</small>
+            </b>
+          </div>
+        </div>
+        <div className="terminal">
+          <div>
+            <span>● ● ●</span> {t("text_134")}
+          </div>
+          <pre>{logs.slice(0, step || 8).join("\n")}</pre>
+        </div>
+      </section>
+      <section className="home-section">
+        <h2>{t("text_135")}</h2>
+        <div className="four-grid steps">
+          {[
+            [t("text_136"), t("text_137")],
+            [t("text_138"), t("text_139")],
+            [t("text_140"), t("text_141")],
+            [t("text_142"), t("text_143")],
+          ].map(([a, b], i) => (
+            <div
+              className={
+                "card " +
+                (step >= i * 2 + 1 && step <= i * 2 + 2 ? "step-active" : "")
+              }
+              key={a}
+            >
+              <small>0{i + 1}</small>
+              <h3>{a}</h3>
+              <p>{b}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section id="try" className="card try">
+        <h2>{t("text_129")}</h2>
+        <div className="actions">
+          <select
+            aria-label="Stock"
+            value={symbol}
+            onChange={(e) => setSymbol(e.target.value)}
+          >
+            {stocks.map((s) => (
+              <option key={s.tic}>{s.tic}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Amount"
+            value={amount}
+            onChange={(e) => setAmount(+e.target.value)}
+          >
+            {[1000, 10000, 50000].map((n) => (
+              <option key={n} value={n}>
+                {cash(n)}
+              </option>
+            ))}
+          </select>
+          <button className="primary" onClick={play}>
+            {t("text_144")}
+          </button>
+        </div>
+        <pre aria-live="polite">
+          {logs.slice(0, step).join("\n") || t("text_145")}
+        </pre>
+      </section>
+      <section id="api" className="home-section">
+        <h2>{t("text_146")}</h2>
+        <div className="two-grid">
+          <div>
+            <div className="card">
+              {["quote", "spreads", "market"].map((endpoint) => (
+                <div className="api-row" key={endpoint}>
+                  <code>GET /v1/{endpoint}</code>
+                  <span>0.01 USDC</span>
+                </div>
+              ))}
+            </div>
+            <p className="source">{t("text_147")}</p>
+          </div>
+          <div className="card code-card">
+            <div className="tabs">
+              {["curl", "TypeScript", "JSON"].map((x) => (
+                <button
+                  key={x}
+                  className={tab === x ? "selected" : ""}
+                  onClick={() => setTab(x)}
+                >
+                  {x}
+                </button>
+              ))}
+            </div>
+            <pre>{code}</pre>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }
