@@ -46,10 +46,24 @@ test("less than 0.3 percent produces close outcome", () => {
   assert.equal(rankQuotes([q("xStocks", 100), q("Ondo", 100.1)]).close, true);
   assert.equal(rankQuotes([q("xStocks", 100), q("Ondo", 100.5)]).close, false);
 });
+test("'any of them is fine' checks every eligible quote, not just the top two", () => {
+  const r = rankQuotes([q("xStocks", 100), q("Ondo", 100.1), q("Backpack", 101)]);
+  assert.equal(r.close, false);
+  assert.ok(r.spreadUsd! > r.gapUsd!);
+});
+test("whitelist rows are never compared and never show a zero loss", () => {
+  const r = rankQuotes([q("Securitize", 95), q("xStocks", 100), q("Ondo", 101)]);
+  const s = r.rows.find((x) => x.issuer === "Securitize")!;
+  assert.equal(s.eligible, false);
+  assert.equal(s.lossUsd, null);
+  assert.equal(r.best?.issuer, "xStocks");
+  assert.equal(r.rows.at(-1)?.issuer, "Securitize");
+});
 test("missing bucket stays missing and invalid input fails", () => {
   assert.equal(interpolate([100, null, 103], 5000), null);
   assert.equal(interpolate([100, 101, 103], 10000), 101);
-  assert.throws(() => interpolate([100, 101, 103], NaN));
+  assert.equal(interpolate([100, 101, 103], NaN), null);
+  assert.equal(interpolate([100, 101, 103], 500), null);
 });
 test("reference only weights valid positive volumes", () => {
   assert.equal(

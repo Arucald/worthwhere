@@ -5,78 +5,118 @@ export const colors: Record<string, string> = {
   Backpack: "#9479EC",
   Securitize: "#2FAE8C",
 };
+/** Token decimals by issuer on Solana. The refresh script overwrites these per mint from Jupiter's token list. */
+export const DECIMALS: Record<string, number> = {
+  xStocks: 8,
+  Ondo: 9,
+  Backpack: 6,
+  Securitize: 6,
+};
+/** Issuers an ordinary wallet cannot buy from. They are shown, never ranked. */
+export const RESTRICTED = new Set(["Securitize"]);
+export const LIMITS = {
+  /** Round-trip loss above this is not recommended. */
+  maxRoundTripPct: 1,
+  /** Price further than this from the reference is not recommended. */
+  maxDeviationPct: 3,
+  /** Differences below this share of the amount are reported as "any of them is fine". */
+  closePct: 0.3,
+};
+export type Evidence = "live" | "hourly" | "snapshot";
 export type Quote = {
   issuer: string;
   mint: string;
+  /** USDC paid per token. For a sell, USDC received per token. */
   price: number;
+  /** Tokens received when buying, tokens sold when selling. */
   shares: number;
+  /** USDC spent when buying, USDC received when selling. */
+  amount: number;
+  /** Loss if the tokens were sold straight back, in percent of the amount. null = no sell quote. */
   roundTripPct: number | null;
   reference: number | null;
-  amount: number;
-  evidence: "live" | "snapshot-estimate";
+  evidence: Evidence;
   logo?: string | null;
   holders?: number | null;
   method: string;
   asOf: string;
+  raw?: unknown;
 };
+export type Reason =
+  | "whitelist"
+  | "no-exit"
+  | "exit-loss"
+  | "deviation"
+  | "no-reference"
+  | null;
 export type Ranked = Quote & {
   eligible: boolean;
-  reason:
-    | "whitelist"
-    | "no-exit"
-    | "exit-loss"
-    | "deviation"
-    | "no-reference"
-    | null;
+  reason: Reason;
   deviation: number | null;
+  /** USDC value lost against the best eligible quote. null when the row is not compared. */
+  lossUsd: number | null;
 };
+export function classify(q: Quote): { reason: Reason; deviation: number | null } {
+  const deviation =
+    q.reference && q.reference > 0 ? (q.price / q.reference - 1) * 100 : null;
+  let reason: Reason = null;
+  if (RESTRICTED.has(q.issuer)) reason = "whitelist";
+  else if (
+    !Number.isFinite(q.price) ||
+    q.price <= 0 ||
+    !Number.isFinite(q.shares) ||
+    q.shares <= 0 ||
+    q.roundTripPct === null ||
+    !Number.isFinite(q.roundTripPct)
+  )
+    reason = "no-exit";
+  else if (q.roundTripPct > LIMITS.maxRoundTripPct) reason = "exit-loss";
+  else if (deviation === null) reason = "no-reference";
+  else if (Math.abs(deviation) > LIMITS.maxDeviationPct) reason = "deviation";
+  return { reason, deviation };
+}
+/**
+ * Ranks buy quotes by tokens received. Only eligible quotes are compared.
+ * gapUsd: best vs runner-up. spreadUsd: best vs the worst eligible quote (used for "any of them is fine").
+ */
 export function rankQuotes(quotes: Quote[]) {
-  const rows: Ranked[] = quotes
-    .map((q) => {
-      const deviation =
-        q.reference && q.reference > 0
-          ? (q.price / q.reference - 1) * 100
-          : null;
-      let reason: Ranked["reason"] = null;
-      if (q.issuer === "Securitize") reason = "whitelist";
-      else if (
-        !Number.isFinite(q.price) ||
-        q.price <= 0 ||
-        !Number.isFinite(q.shares) ||
-        q.shares <= 0 ||
-        q.roundTripPct === null ||
-        !Number.isFinite(q.roundTripPct)
-      )
-        reason = "no-exit";
-      else if (q.roundTripPct > 1) reason = "exit-loss";
-      else if (deviation === null) reason = "no-reference";
-      else if (Math.abs(deviation) > 3) reason = "deviation";
-      return { ...q, deviation, reason, eligible: !reason };
-    })
-    .sort(
-      (a, b) =>
-        Number(b.eligible) - Number(a.eligible) ||
-        Number(a.reason === "whitelist") - Number(b.reason === "whitelist") ||
-        b.shares - a.shares,
-    );
-  const eligible = rows.filter((q) => q.eligible),
-    best = eligible[0] ?? null,
-    second = eligible[1] ?? null;
-  const gapUsd =
-    best && second && best.reference
-      ? (best.shares - second.shares) * best.reference
-      : null;
+  const base = quotes.map((q) => {
+    const c = classify(q);
+    return { ...q, ...c, eligible: !c.reason, lossUsd: null as number | null };
+  });
+  const eligible = base
+    .filter((q) => q.eligible)
+    .sort((a, b) => b.shares - a.shares);
+  const best = eligible[0] ?? null,
+    second = eligible[1] ?? null,
+    worst = eligible.at(-1) ?? null;
+  const value = (tokens: number) => tokens * (best?.reference ?? best?.price ?? 0);
+  for (const q of eligible) q.lossUsd = best ? value(best.shares - q.shares) : null;
+  const rows: Ranked[] = [
+    ...eligible,
+    ...base
+      .filter((q) => !q.eligible && q.reason !== "whitelist")
+      .sort((a, b) => b.shares - a.shares),
+    ...base.filter((q) => q.reason === "whitelist"),
+  ];
+  const gapUsd = best && second ? value(best.shares - second.shares) : null;
+  const spreadUsd =
+    best && worst && worst !== best ? value(best.shares - worst.shares) : null;
   return {
     rows,
     best,
     second,
     gapUsd,
-    close: gapUsd !== null && !!best && gapUsd < best.amount * 0.003,
+    spreadUsd,
+    close:
+      spreadUsd !== null &&
+      !!best &&
+      spreadUsd < (best.amount * LIMITS.closePct) / 100,
   };
 }
+/** Price at an order size from three hourly buckets ($1K, $10K, $50K), log-interpolated. Outside the range there is no estimate. */
 export function interpolate(prices: (number | null)[], amount: number) {
-  if (!Number.isFinite(amount) || amount < 1000 || amount > 50000)
-    throw new RangeError("Amount must be between 1000 and 50000 USDC");
+  if (!Number.isFinite(amount) || amount < 1000 || amount > 50000) return null;
   const points = [1000, 10000, 50000],
     exact = points.indexOf(amount);
   if (exact >= 0) return prices[exact] ?? null;
@@ -103,3 +143,4 @@ export function weightedReference(rows: { price: number; volume: number }[]) {
     ? valid.reduce((s, x) => s + x.price * x.volume, 0) / volume
     : null;
 }
+export * from "./jupiter";

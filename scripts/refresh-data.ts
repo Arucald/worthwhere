@@ -1,0 +1,231 @@
+/**
+ * Builds apps/web/public/data/market.json from CoinGecko (Pro key, server side only) and Jupiter.
+ * Runs hourly in GitHub Actions. The key comes from the COINGECKO_API_KEY secret and is never written anywhere.
+ *
+ *   COINGECKO_API_KEY=... pnpm refresh
+ *
+ * OFFLINE_DIR=/path/to/saved/responses makes it read saved JSON instead of calling the network (used for tests).
+ */
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { quoteBuy, DECIMALS, RESTRICTED, LIMITS, classify, type Quote } from "../packages/quotes/src/index";
+
+const root = process.env.REPO_ROOT ?? join(dirname(fileURLToPath(import.meta.url)), "..");
+const registry = JSON.parse(readFileSync(join(root, "demo-data/stocks.json"), "utf8")) as Registry;
+const OUT = process.env.OUT_FILE ?? join(root, "apps/web/public/data/market.json");
+const KEY = (process.env.COINGECKO_API_KEY ?? "").trim();
+const OFFLINE = process.env.OFFLINE_DIR;
+const CG = "https://pro-api.coingecko.com/api/v3";
+const BUCKETS = [1000, 10000, 50000];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+type Registry = {
+  stocks: {
+    id: string;
+    tic: string;
+    cn: string;
+    en: string;
+    versions: { iss: string; sym: string; mint: string; logo: string | null; dec?: number }[];
+  }[];
+};
+
+async function cg(path: string): Promise<any> {
+  if (OFFLINE) {
+    const f = join(OFFLINE, "cg", path.replace(/[^a-z0-9]+/gi, "_") + ".json");
+    if (!existsSync(f)) return null;
+    return JSON.parse(readFileSync(f, "utf8"));
+  }
+  if (!KEY) throw new Error("COINGECKO_API_KEY is not set");
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch(CG + path, { headers: { "x-cg-pro-api-key": KEY, accept: "application/json" } });
+    if (res.status === 429) {
+      await sleep(5000 * (attempt + 1));
+      continue;
+    }
+    if (!res.ok) throw new Error(`CoinGecko ${path.split("?")[0]} answered ${res.status}`);
+    return res.json();
+  }
+  throw new Error(`CoinGecko ${path.split("?")[0]} kept rate-limiting`);
+}
+
+const SOLANA_DEX = ["Raydium", "Meteora", "Orca", "Byreal", "Phoenix", "Lifinity", "Manifest", "Hadron", "GoonFi", "BisonFi", "Jupiter", "Scorch", "ZeroFi", "Solfi", "Tessera"];
+const ROBINHOOD_DEX = ["Rialto", "Arcus", "Up V3", "Pons", "Long.xyz", "Alandale", "GIGA", "Robinhood"];
+export function venueKind(name: string): { kind: "cex" | "dex" | "issuer"; chain: string | null } {
+  if (name === "Ondo Stocks") return { kind: "issuer", chain: null };
+  if (SOLANA_DEX.some((k) => name.includes(k))) return { kind: "dex", chain: "Solana" };
+  if (name.includes("(Base)") || name.startsWith("Aerodrome")) return { kind: "dex", chain: "Base" };
+  if (ROBINHOOD_DEX.some((k) => name.includes(k))) return { kind: "dex", chain: "Robinhood Chain" };
+  if (name.includes("(BSC)") || name.startsWith("PancakeSwap") || name === "Aster") return { kind: "dex", chain: "BNB Chain" };
+  const m = name.match(/\(([^)]+)\)/);
+  if (m && !["CLMM", "DLMM", "Futures", "Spot", "CL"].includes(m[1])) return { kind: "dex", chain: m[1] };
+  if (/uniswap|curve|sushi|balancer/i.test(name)) return { kind: "dex", chain: "Ethereum" };
+  return { kind: "cex", chain: null };
+}
+export function issuerOf(coinId: string): string {
+  const id = coinId.toLowerCase();
+  if (id.includes("xstock")) return "xStocks";
+  if (id.includes("bstock")) return "bStocks";
+  if (id.includes("coinbase-tokenized")) return "Coinbase";
+  if (id.includes("robinhood-token")) return "Robinhood";
+  if (id.includes("rstock")) return "rStock";
+  if (id.includes("ondo")) return "Ondo";
+  if (id.includes("backpack")) return "Backpack";
+  if (id.includes("securitize")) return "Securitize";
+  if (id.includes("dinari") || id.includes("dshare")) return "Dinari";
+  return "Other";
+}
+const venueLabel = (name: string) =>
+  name.replace(/\s*\((Base|BSC|Robinhood|CLMM|DLMM|CL|Solana)\)/g, "").replace("Aero Slipstream", "Aerodrome").replace(/^Aerodrome Slipstream \d+$/, "Aerodrome").trim();
+const median = (xs: number[]) => {
+  const s = xs.filter(Number.isFinite).sort((a, b) => a - b);
+  return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null;
+};
+
+async function pages(path: string, max: number, per = 250) {
+  const all: any[] = [];
+  for (let p = 1; p <= max; p++) {
+    const j = await cg(`${path}${path.includes("?") ? "&" : "?"}per_page=${per}&page=${p}`);
+    const list = Array.isArray(j) ? j : (j?.tickers ?? []);
+    all.push(...list);
+    if (list.length < per) break;
+  }
+  return all;
+}
+
+async function main() {
+  const startedAt = new Date().toISOString();
+  // 1. Every stock and ETF token CoinGecko tracks.
+  const rwas = (await pages("/rwas/markets?vs_currency=usd", 20)).filter((r) => ["stock", "etf"].includes(r.asset_type));
+  const rwaById = new Map(rwas.map((r) => [r.id, r]));
+  // 2. Perpetuals, for the reference price and perp volume.
+  const derivatives: any[] = (await cg("/derivatives")) ?? [];
+  // 3. Token-level volume, for the issuer board.
+  const tokens = await pages("/coins/markets?vs_currency=usd&category=tokenized-stock&order=volume_desc", 4);
+
+  const cexAgg = new Map<string, { vol: number; spreads: number[] }>();
+  const chainAgg = new Map<string, { vol: number; dex: Map<string, number> }>();
+  const stocks = [];
+  for (const s of registry.stocks) {
+    // 4. Every venue for this stock, all pages.
+    const tk = (await pages(`/rwas/${s.id}/tickers?`, 5, 100)).filter(
+      (x) => !x.is_stale && !x.is_anomaly && x.converted_volume?.usd > 0 && x.converted_last?.usd > 0,
+    );
+    const mid = median(tk.map((x) => x.converted_last.usd)) ?? 0;
+    const clean = tk.filter((x) => mid && Math.abs(x.converted_last.usd / mid - 1) < 0.05);
+    // Pools on the same venue, token and quote asset are separate records; they are summed and counted, never guessed apart.
+    const venues = new Map<string, any>();
+    for (const x of clean) {
+      const key = [x.market.identifier, x.coin_id, x.target].join("|");
+      const k = venueKind(x.market.name);
+      const v = venues.get(key) ?? { venue: venueLabel(x.market.name), kind: k.kind, chain: k.chain, token: issuerOf(x.coin_id), vol: 0, pv: 0, spreads: [] as number[], pools: 0, url: null as string | null };
+      v.vol += x.converted_volume.usd;
+      v.pv += x.converted_volume.usd * x.converted_last.usd;
+      if (Number.isFinite(x.bid_ask_spread_percentage) && x.bid_ask_spread_percentage > 0) v.spreads.push(x.bid_ask_spread_percentage);
+      v.pools += 1;
+      v.url = v.pools === 1 ? (x.trade_url ?? null) : null;
+      venues.set(key, v);
+      if (k.kind === "cex") {
+        const c = cexAgg.get(x.market.name) ?? { vol: 0, spreads: [] };
+        c.vol += x.converted_volume.usd;
+        if (x.bid_ask_spread_percentage > 0) c.spreads.push(x.bid_ask_spread_percentage);
+        cexAgg.set(x.market.name, c);
+      } else if (k.kind === "dex" && k.chain) {
+        const c = chainAgg.get(k.chain) ?? { vol: 0, dex: new Map() };
+        c.vol += x.converted_volume.usd;
+        const d = venueLabel(x.market.name).replace(/ V\d.*$/, "");
+        c.dex.set(d, (c.dex.get(d) ?? 0) + x.converted_volume.usd);
+        chainAgg.set(k.chain, c);
+      }
+    }
+    const perps = derivatives.filter((d) => d.rwa_id === s.id && d.contract_type === "perpetual" && Number(d.price) > 0 && d.volume_24h > 0);
+    const perpVol = perps.reduce((a, d) => a + d.volume_24h, 0);
+    const refPerps = perpVol ? perps.reduce((a, d) => a + Number(d.price) * d.volume_24h, 0) / perpVol : null;
+    const rwa = rwaById.get(s.id);
+    const ref = refPerps ?? rwa?.tokenized_market_data?.current_price ?? null;
+    const spot = clean.reduce((a, x) => a + x.converted_volume.usd, 0);
+    stocks.push({
+      id: s.id, tic: s.tic, cn: s.cn, en: s.en,
+      ref, refSource: refPerps ? "perps" : ref ? "coingecko" : null, refVenues: perps.map((d) => d.market.replace(/ \(Futures\)| Futures/, "")),
+      spot, perp: perpVol,
+      venues: [...venues.values()].map((v) => ({ venue: v.venue, kind: v.kind, chain: v.chain, token: v.token, px: v.pv / v.vol, vol: v.vol, spread: median(v.spreads), pools: v.pools, url: v.url })).sort((a, b) => b.vol - a.vol),
+      versions: [] as any[],
+      gap10k: null as any,
+    });
+  }
+
+  // 5. Jupiter buckets for every Solana version: buy at $1K / $10K / $50K, and selling the same tokens straight back.
+  const decimals = new Map<string, number>();
+  const allMints = registry.stocks.flatMap((s) => s.versions.map((v) => v.mint));
+  if (!OFFLINE)
+    for (let i = 0; i < allMints.length; i += 40) {
+      const res = await fetch("https://lite-api.jup.ag/tokens/v2/search?query=" + allMints.slice(i, i + 40).join(","));
+      if (res.ok) for (const t of await res.json()) decimals.set(t.id, t.decimals);
+      await sleep(800);
+    }
+  const quotesAsOf = new Date().toISOString();
+  for (const [si, s] of registry.stocks.entries()) {
+    const out = stocks[si];
+    for (const v of s.versions) {
+      const dec = decimals.get(v.mint) ?? v.dec ?? DECIMALS[v.iss] ?? 6;
+      const buy: (number | null)[] = [], rt: (number | null)[] = [];
+      for (const usd of BUCKETS) {
+        let q = null;
+        if (!OFFLINE)
+          for (let attempt = 0; attempt < 3 && !q; attempt++) {
+            try {
+              q = await quoteBuy({ iss: v.iss, mint: v.mint, dec }, usd, { timeoutMs: 8000 });
+            } catch (e: any) {
+              if (String(e?.message).includes("429")) await sleep(4000);
+              else break;
+            }
+            await sleep(1100);
+          }
+        buy.push(q ? q.price : null);
+        rt.push(q ? q.roundTripPct : null);
+      }
+      out.versions.push({ iss: v.iss, sym: v.sym, mint: v.mint, dec, logo: v.logo, buy, rt });
+    }
+    // Biggest $10K difference among issuers an ordinary wallet can use, using the same rules as the trade page.
+    const qs: Quote[] = out.versions
+      .filter((v: any) => v.buy[1])
+      .map((v: any) => ({ issuer: v.iss, mint: v.mint, price: v.buy[1], shares: 10000 / v.buy[1], amount: 10000, roundTripPct: v.rt[1], reference: out.ref, evidence: "hourly", method: "", asOf: quotesAsOf }));
+    const ok = qs.filter((q) => !classify(q).reason).sort((a, b) => b.shares - a.shares);
+    if (ok.length > 1 && out.ref) out.gap10k = { best: ok[0].issuer, worst: ok.at(-1)!.issuer, usd: (ok[0].shares - ok.at(-1)!.shares) * out.ref };
+  }
+
+  const tokenRows = tokens.filter((t) => t.total_volume > 0);
+  const issuerAgg = new Map<string, number>();
+  for (const t of tokenRows) issuerAgg.set(issuerOf(t.id), (issuerAgg.get(issuerOf(t.id)) ?? 0) + t.total_volume);
+  const tokenVol = tokenRows.reduce((a, t) => a + t.total_volume, 0);
+  const covered = stocks.reduce((a, s) => a + s.spot, 0);
+  const cexVol = stocks.reduce((a, s) => a + s.venues.filter((v: any) => v.kind === "cex").reduce((b: number, v: any) => b + v.vol, 0), 0);
+  const data = {
+    asOf: startedAt,
+    quotesAsOf,
+    mode: OFFLINE ? "snapshot" : "live",
+    limits: LIMITS,
+    restricted: [...RESTRICTED],
+    kpis: {
+      tokenCap: rwas.reduce((a, r) => a + (r.tokenized_market_data?.market_cap ?? 0), 0),
+      tokenCount: rwas.length,
+      tokenVol,
+      tokenVolCount: tokenRows.length,
+      coveredVol: covered,
+      coveredCexShare: covered ? (cexVol / covered) * 100 : null,
+      coveredPerp: stocks.reduce((a, s) => a + s.perp, 0),
+    },
+    stocks,
+    cex: [...cexAgg].map(([name, c]) => ({ name, vol: c.vol, spread: median(c.spreads) })).sort((a, b) => b.vol - a.vol).slice(0, 10),
+    chains: [...chainAgg].map(([name, c]) => ({ name, vol: c.vol, dex: [...c.dex].sort((a, b) => b[1] - a[1]).slice(0, 2).map((d) => d[0]) })).sort((a, b) => b.vol - a.vol),
+    issuers: [...issuerAgg].map(([name, vol]) => ({ name, vol, share: tokenVol ? (vol / tokenVol) * 100 : 0 })).sort((a, b) => b.vol - a.vol),
+  };
+  mkdirSync(dirname(OUT), { recursive: true });
+  writeFileSync(OUT, JSON.stringify(data));
+  const missing = stocks.flatMap((s) => s.versions.filter((v: any) => v.buy.every((b: any) => b === null)).map((v: any) => `${s.tic}/${v.iss}`));
+  console.log(`market.json written: ${rwas.length} stock/ETF tokens, ${stocks.length} stocks, ${tokenRows.length} tokens for issuers.${missing.length ? " No Jupiter quotes for " + missing.join(", ") : ""}`);
+}
+main().catch((e) => {
+  console.error("refresh failed:", e.message);
+  process.exit(1);
+});

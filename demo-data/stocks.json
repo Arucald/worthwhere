@@ -1,0 +1,417 @@
+{
+ "note": "Solana token registry. Mints and logos checked on 2026-12-03; decimals refreshed from Jupiter on every data refresh.",
+ "stocks": [
+  {
+   "id": "nvidia",
+   "tic": "NVDA",
+   "cn": "英伟达",
+   "en": "NVIDIA",
+   "versions": [
+    {
+     "iss": "xStocks",
+     "sym": "NVDAx",
+     "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+     "logo": "assets/logos/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh.webp",
+     "dec": 8
+    },
+    {
+     "iss": "Ondo",
+     "sym": "NVDAon",
+     "mint": "gEGtLTPNQ7jcg25zTetkbmF7teoDLcrfTnQfmn2ondo",
+     "logo": "assets/logos/gEGtLTPNQ7jcg25zTetkbmF7teoDLcrfTnQfmn2ondo.webp",
+     "dec": 9
+    },
+    {
+     "iss": "Backpack",
+     "sym": "NVDA",
+     "mint": "NVDAVuiB7hwd3m5Wa1JuHNovPaPG6BH1QNztbKFxNjv",
+     "logo": "assets/logos/NVDAVuiB7hwd3m5Wa1JuHNovPaPG6BH1QNztbKFxNjv.webp",
+     "dec": 6
+    }
+   ]
+  },
+  {
+   "id": "tesla",
+   "tic": "TSLA",
+   "cn": "特斯拉",
+   "en": "Tesla",
+   "versions": [
+    {
+     "iss": "xStocks",
+     "sym": "TSLAx",
+     "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+     "logo": "assets/logos/XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB.webp",
+     "dec": 8
+    },
+    {
+     "iss": "Ondo",
+     "sym": "TSLAon",
+     "mint": "KeGv7bsfR4MheC1CkmnAVceoApjrkvBhHYjWb67ondo",
+     "logo": "assets/logos/KeGv7bsfR4MheC1CkmnAVceoApjrkvBhHYjWb67ondo.webp",
+     "dec": 9
+    },
+    {
+     "iss": "Backpack",
+     "sym": "TSLA",
+     "mint": "TSLAqBbv4CNCnzWFeB7LmydAyEiNMJtve7DYKLpdK4S",
+     "logo": "assets/logos/TSLAqBbv4CNCnzWFeB7LmydAyEiNMJtve7DYKLpdK4S.webp",
+     "dec": 6
+    }
+   ]
+  },
+  {
+   "id": "spdr-s-p-500-etf-trust",
+   "tic": "SPY",
+   "cn": "标普 500 ETF",
+   "en": "S&P 500 ETF",
+   "versions": [
+    {
+     "iss": "xStocks",
+     "sym": "SPYx",
+     "mint": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+     "logo": "assets/logos/XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W.webp",
+     "dec": 8
+    },
+    {
+     "iss": "Ondo",
+     "sym": "SPYon",
+     "mint": "k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo",
+     "logo": "assets/logos/k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo.webp",
+     "dec": 9
+    },
+    {
+     "iss": "Backpack",
+     "sym": "SPY",
+     "mint": "SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi",
+     "logo": "assets/logos/SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi.webp",
+     "dec": 6
+    }
+   ]
+  },
+  {
+   "id": "invesco-qqq-etf",
+   "tic": "QQQ",
+   "cn": "纳指 100 ETF",
+   "en": "Nasdaq-100 ETF",
+   "versions": [
+    {
+     "iss": "xStocks",
+     "sym": "QQQx",
+     "mint": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+     "logo": "assets/logos/Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ.webp",
+     "dec": 8
+    },
+    {
+     "iss": "Ondo",
+     "sym": "QQQon",
+     "mint": "HrYNm6jTQ71LoFphjVKBTdAE4uja7WsmLG8VxB8ondo",
+     "logo": "assets/logos/HrYNm6jTQ71LoFphjVKBTdAE4uja7WsmLG8VxB8ondo.webp",
+     "dec": 9
+    },
+    {
+     "iss": "Backpack",
+     "sym": "QQQ",
+     "mint": "QQQvDYxG7g11Rr4rnaJqDddmP9ocH74YhE3mDaG37R9",
+     "logo": "assets/logos/QQQvDYxG7g11Rr4rnaJqDddmP9ocH74YhE3mDaG37R9.webp",
+     "dec": 6
+    }
+   ]
+  },
+  {
+   "id": "apple",
+   "tic": "AAPL",
+   "cn": "苹果",
+   "en": "Apple",
+   "versions": [
+    {
+     "iss": "xStocks",
+     "sym": "AAPLx",
+     "mint": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+     "logo": "assets/logos/XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp.webp",
+     "dec": 8
+    },
+    {
+     "iss": "Ondo",
+     "sym": "AAPLon",
+     "mint": "123mYEnRLM2LLYsJW3K6oyYh8uP1fngj732iG638ondo",
+     "logo": "assets/logos/123mYEnRLM2LLYsJW3K6oyYh8uP1fngj732iG638ondo.webp",
+     "dec": 9
+    },
+    {
+     "iss": "Backpack",
+     "sym": "AAPL",
+     "mint": "AAPLEDt8RpzPgXyhvFzkMBofvFSQw9gpeMCoUdPdLnB8",
+     "logo": "assets/logos/AAPLEDt8RpzPgXyhvFzkMBofvFSQw9gpeMCoUdPdLnB8.webp",
+     "dec": 6
+    },
+    {
+     "iss": "Securitize",
+     "sym": "AAPL",
+     "mint": "3J7XcwApkHKUKnNL6bbrA5pmFhCKZ3RB9VG63aAukBzD",
+     "logo": null,
+     "dec": 6
+    }
+   ]
+  },
+  {
+   "id": "meta-platforms",
+   "tic": "META",
+   "cn": "Meta",
+   "en": "Meta",
+   "versions": [
+    {
+     "iss": "xStocks",
+     "sym": "METAx",
+     "mint": "Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu",
+     "logo": "assets/logos/Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu.webp",
+     "dec": 8
+    },
+    {
+     "iss": "Ondo",
+     "sym": "METAon",
+     "mint": "fDxs5y12E7x7jBwCKBXGqt71uJmCWsAQ3Srkte6ondo",
+     "logo": "assets/logos/fDxs5y12E7x7jBwCKBXGqt71uJmCWsAQ3Srkte6ondo.webp",
+     "dec": 9
+    },
+    {
+     "iss": "Backpack",
+     "sym": "META",
+     "mint": "METAaH6MMZZgy2CTEJq3QdNi7AFVTV3NxHFBfFgLEDd",
+     "logo": "assets/logos/METAaH6MMZZgy2CTEJq3QdNi7AFVTV3NxHFBfFgLEDd.webp",
+     "dec": 6
+    },
+    {
+     "iss": "Securitize",
+     "sym": "META",
+     "mint": "3jVWyof7Ks14Kpd4GmKk6c8ktErxPMEwD9XR2VfJKeu1",
+     "logo": null,
+     "dec": 6
+    }
+   ]
+  },
+  {
+   "id": "alphabet-class-a",
+   "tic": "GOOGL",
+   "cn": "谷歌",
+   "en": "Alphabet",
+   "versions": [
+    {
+     "iss": "xStocks",
+     "sym": "GOOGLx",
+     "mint": "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN",
+     "logo": "assets/logos/XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN.webp",
+     "dec": 8
+    },
+    {
+     "iss": "Ondo",
+     "sym": "GOOGLon",
+     "mint": "bbahNA5vT9WJeYft8tALrH1LXWffjwqVoUbqYa1ondo",
+     "logo": "assets/logos/bbahNA5vT9WJeYft8tALrH1LXWffjwqVoUbqYa1ondo.webp",
+     "dec": 9
+    },
+    {
+     "iss": "Backpack",
+     "sym": "GOOGL",
+     "mint": "GooGLMvZtJZXHdNZy95RUrAMCCKxV6ghK3qE5ddBgVm5",
+     "logo": "assets/logos/GooGLMvZtJZXHdNZy95RUrAMCCKxV6ghK3qE5ddBgVm5.webp",
+     "dec": 6
+    },
+    {
+     "iss": "Securitize",
+     "sym": "GOOGL",
+     "mint": "2qXFRgxeYUkc19JBAzRvZZReAhVTWFd31m9qM2C3a2GK",
+     "logo": null,
+     "dec": 6
+    }
+   ]
+  },
+  {
+   "id": "amazon",
+   "tic": "AMZN",
+   "cn": "亚马逊",
+   "en": "Amazon",
+   "versions": [
+    {
+     "iss": "xStocks",
+     "sym": "AMZNx",
+     "mint": "Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg",
+     "logo": "assets/logos/Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg.webp",
+     "dec": 8
+    },
+    {
+     "iss": "Ondo",
+     "sym": "AMZNon",
+     "mint": "14Tqdo8V1FhzKsE3W2pFsZCzYPQxxupXRcqw9jv6ondo",
+     "logo": "assets/logos/14Tqdo8V1FhzKsE3W2pFsZCzYPQxxupXRcqw9jv6ondo.webp",
+     "dec": 9
+    },
+    {
+     "iss": "Backpack",
+     "sym": "AMZN",
+     "mint": "AMZNw7cwU9L9c7ewZXxTws2PwQYxBGm2Rxg3FLDBJz9B",
+     "logo": "assets/logos/AMZNw7cwU9L9c7ewZXxTws2PwQYxBGm2Rxg3FLDBJz9B.webp",
+     "dec": 6
+    },
+    {
+     "iss": "Securitize",
+     "sym": "AMZN",
+     "mint": "8kVtvtb8cj512xeweEchkNVUccvcXq2Yo7CvDPZpytBP",
+     "logo": null,
+     "dec": 6
+    }
+   ]
+  },
+  {
+   "id": "microsoft",
+   "tic": "MSFT",
+   "cn": "微软",
+   "en": "Microsoft",
+   "versions": [
+    {
+     "iss": "xStocks",
+     "sym": "MSFTx",
+     "mint": "XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX",
+     "logo": "assets/logos/XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX.webp",
+     "dec": 8
+    },
+    {
+     "iss": "Ondo",
+     "sym": "MSFTon",
+     "mint": "FRmH6iRkMr33DLG6zVLR7EM4LojBFAuq6NtFzG6ondo",
+     "logo": "assets/logos/FRmH6iRkMr33DLG6zVLR7EM4LojBFAuq6NtFzG6ondo.webp",
+     "dec": 9
+    },
+    {
+     "iss": "Securitize",
+     "sym": "MSFT",
+     "mint": "6V4gLu7aC63e6CTEJXu71wtx5FMrZ3FQoST7UXXqgPuQ",
+     "logo": null,
+     "dec": 6
+    }
+   ]
+  },
+  {
+   "id": "circle-internet-group",
+   "tic": "CRCL",
+   "cn": "Circle",
+   "en": "Circle",
+   "versions": [
+    {
+     "iss": "xStocks",
+     "sym": "CRCLx",
+     "mint": "XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1",
+     "logo": "assets/logos/XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1.webp",
+     "dec": 8
+    },
+    {
+     "iss": "Ondo",
+     "sym": "CRCLon",
+     "mint": "6xHEyem9hmkGtVq6XGCiQUGpPsHBaoYuYdFNZa5ondo",
+     "logo": "assets/logos/6xHEyem9hmkGtVq6XGCiQUGpPsHBaoYuYdFNZa5ondo.webp",
+     "dec": 9
+    },
+    {
+     "iss": "Securitize",
+     "sym": "CRCL",
+     "mint": "8NxJNxfZKW2ST1ZmNbthRoHbXB9yB4Gi7V7vVV3KH38h",
+     "logo": null,
+     "dec": 6
+    },
+    {
+     "iss": "Backpack",
+     "sym": "CRCL",
+     "mint": "CRCL4kkDNmBCRjfrKJGqSnx7UsboEnjFpTTEvs5KmNmi",
+     "logo": "assets/logos/CRCL4kkDNmBCRjfrKJGqSnx7UsboEnjFpTTEvs5KmNmi.webp",
+     "dec": 6
+    }
+   ]
+  },
+  {
+   "id": "microstrategy",
+   "tic": "MSTR",
+   "cn": "Strategy",
+   "en": "Strategy",
+   "versions": [
+    {
+     "iss": "xStocks",
+     "sym": "MSTRx",
+     "mint": "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ",
+     "logo": "assets/logos/XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ.webp",
+     "dec": 8
+    },
+    {
+     "iss": "Ondo",
+     "sym": "MSTRon",
+     "mint": "FSz4ouiqXpHuGPcpacZfTzbMjScoj5FfzHkiyu2ondo",
+     "logo": "assets/logos/FSz4ouiqXpHuGPcpacZfTzbMjScoj5FfzHkiyu2ondo.webp",
+     "dec": 9
+    },
+    {
+     "iss": "Backpack",
+     "sym": "MSTR",
+     "mint": "MSTRdWXMeZxdE8osAQy3fA4rvTY5rgummDSMEx6U7Nz",
+     "logo": "assets/logos/MSTRdWXMeZxdE8osAQy3fA4rvTY5rgummDSMEx6U7Nz.webp",
+     "dec": 6
+    }
+   ]
+  },
+  {
+   "id": "coinbase",
+   "tic": "COIN",
+   "cn": "Coinbase",
+   "en": "Coinbase",
+   "versions": [
+    {
+     "iss": "xStocks",
+     "sym": "COINx",
+     "mint": "Xs7ZdzSHLU9ftNJsii5fCeJhoRWSC32SQGzGQtePxNu",
+     "logo": "assets/logos/Xs7ZdzSHLU9ftNJsii5fCeJhoRWSC32SQGzGQtePxNu.webp",
+     "dec": 8
+    },
+    {
+     "iss": "Ondo",
+     "sym": "COINon",
+     "mint": "5u6KDiNJXxX4rGMfYT4BApZQC5CuDNrG6MHkwp1ondo",
+     "logo": "assets/logos/5u6KDiNJXxX4rGMfYT4BApZQC5CuDNrG6MHkwp1ondo.webp",
+     "dec": 9
+    },
+    {
+     "iss": "Backpack",
+     "sym": "COIN",
+     "mint": "CoiNzDC8qN2NiBy4ExBPHyVRFNq8J3Pvubq4HurSiVNq",
+     "logo": "assets/logos/CoiNzDC8qN2NiBy4ExBPHyVRFNq8J3Pvubq4HurSiVNq.webp",
+     "dec": 6
+    }
+   ]
+  },
+  {
+   "id": "robinhood-markets",
+   "tic": "HOOD",
+   "cn": "Robinhood",
+   "en": "Robinhood",
+   "versions": [
+    {
+     "iss": "xStocks",
+     "sym": "HOODx",
+     "mint": "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg",
+     "logo": "assets/logos/XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg.webp",
+     "dec": 8
+    },
+    {
+     "iss": "Ondo",
+     "sym": "HOODon",
+     "mint": "BVdXGvmgi6A9oAiwWvBvP76fyTqcCNRJMM7zMN6ondo",
+     "logo": "assets/logos/BVdXGvmgi6A9oAiwWvBvP76fyTqcCNRJMM7zMN6ondo.webp",
+     "dec": 9
+    },
+    {
+     "iss": "Backpack",
+     "sym": "HOOD",
+     "mint": "HooDYv5RewLRiMLnEVq3VJqdqxhuE6c5eYvqejMC3e9A",
+     "logo": "assets/logos/HooDYv5RewLRiMLnEVq3VJqdqxhuE6c5eYvqejMC3e9A.webp",
+     "dec": 6
+    }
+   ]
+  }
+ ]
+}

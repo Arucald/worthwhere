@@ -9,7 +9,8 @@
     "build": "pnpm --filter @worthwhere/web build",
     "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "check:public": "node scripts/check-public.mjs"
+    "check:public": "node scripts/check-public.mjs",
+    "refresh": "tsx scripts/refresh-data.ts"
   },
   "devDependencies": {
     "typescript": "~5.7.3",

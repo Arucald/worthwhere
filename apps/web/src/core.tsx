@@ -1,0 +1,183 @@
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { colors } from "../../../packages/quotes/src/index";
+
+/* ---------- language ---------- */
+export const Lang = createContext(false);
+/** tx("中文", "English") picks the text for the current language. Every visible string goes through it. */
+export function useTx() {
+  const en = useContext(Lang);
+  return (zh: string, eng: string) => (en ? eng : zh);
+}
+export function initialLanguage() {
+  const p = new URLSearchParams(location.search).get("lang");
+  if (p) return p === "en";
+  try {
+    const s = localStorage.getItem("ww-lang");
+    if (s) return s === "en";
+  } catch {}
+  return !navigator.language.toLowerCase().startsWith("zh");
+}
+
+/* ---------- numbers ---------- */
+export const cash = (x: number, d = 0) =>
+  (x < 0 ? "-$" : "$") +
+  Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+export const compact = (x: number) =>
+  "$" + Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(x);
+/** $410,000,000 → "$4.1 亿" in Chinese, "$410M" in English. */
+export function big(x: number, en: boolean) {
+  if (en) return compact(x);
+  if (x >= 1e8) return "$" + (x / 1e8).toFixed(x >= 1e9 ? 1 : 2).replace(/\.?0+$/, "") + " 亿";
+  if (x >= 1e4) return "$" + Math.round(x / 1e4).toLocaleString("en-US") + " 万";
+  return cash(x);
+}
+/** Adds a space after a trailing digit or letter before Chinese text follows. */
+export const sp = (a: string) => (/[\dA-Za-z]$/.test(a) ? a + " " : a);
+export const tokens = (x: number) => x.toFixed(x >= 100 ? 2 : 3);
+export const pct = (x: number, d = 2) => (x > 0 ? "+" : "") + x.toFixed(d) + "%";
+
+/* ---------- time ---------- */
+export function ago(iso: string | number, en: boolean, now = Date.now()) {
+  const t = typeof iso === "number" ? iso : Date.parse(iso);
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  if (s < 10) return en ? "just now" : "刚刚";
+  if (!en && s >= 172800) return stamp(iso, en);
+  if (s < 60) return en ? `${s}s ago` : `${s} 秒前`;
+  const m = Math.round(s / 60);
+  if (m < 60) return en ? `${m} min ago` : `${m} 分钟前`;
+  const h = Math.round(m / 60);
+  if (h < 48) return en ? `${h} h ago` : `${h} 小时前`;
+  return stamp(iso, en);
+}
+export function stamp(iso: string | number, en: boolean) {
+  const d = new Date(typeof iso === "number" ? iso : Date.parse(iso));
+  const hh = String(d.getHours()).padStart(2, "0"),
+    mm = String(d.getMinutes()).padStart(2, "0");
+  return en
+    ? `${d.toLocaleString("en-US", { month: "short" })} ${d.getDate()}, ${hh}:${mm}`
+    : `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${hh}:${mm}`;
+}
+/** Re-renders every `ms` so "x min ago" stays true. */
+export function useNow(ms = 15000) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(id);
+  }, [ms]);
+  return now;
+}
+
+/* ---------- routing: #/path?key=value ---------- */
+export type Route = { path: string; q: URLSearchParams };
+export function readRoute(): Route {
+  const [p, s] = location.hash.slice(1).split("?");
+  return { path: p || "/", q: new URLSearchParams(s || "") };
+}
+export function href(path: string, params: Record<string, string | number | undefined> = {}) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));
+  const s = q.toString();
+  return "#" + path + (s ? "?" + s : "");
+}
+export function go(path: string, params: Record<string, string | number | undefined> = {}) {
+  history.replaceState({ ...(history.state || {}), y: scrollY }, "");
+  history.pushState({ y: 0 }, "", href(path, params));
+  dispatchEvent(new Event("ww:route"));
+  window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+  document.dispatchEvent(new Event("ww:navigate"));
+}
+/** Updates the query of the current page without a new history entry (filters, amounts). */
+export function setQuery(params: Record<string, string | number | undefined>) {
+  const r = readRoute();
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === "") r.q.delete(k);
+    else r.q.set(k, String(v));
+  }
+  const s = r.q.toString();
+  history.replaceState(history.state, "", "#" + r.path + (s ? "?" + s : ""));
+}
+export function useRoute() {
+  const [route, setRoute] = useState(readRoute);
+  useEffect(() => {
+    const on = () => setRoute(readRoute());
+    const pop = (e: PopStateEvent) => {
+      on();
+      const y = (e.state && e.state.y) || 0;
+      requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" as ScrollBehavior })));
+    };
+    addEventListener("ww:route", on);
+    addEventListener("popstate", pop);
+    addEventListener("hashchange", on);
+    return () => {
+      removeEventListener("ww:route", on);
+      removeEventListener("popstate", pop);
+      removeEventListener("hashchange", on);
+    };
+  }, []);
+  return route;
+}
+/** Remembers the scroll position of the current entry, so Back returns to the same place. */
+export function useScrollMemory() {
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const on = () => {
+      clearTimeout(t);
+      t = setTimeout(() => history.replaceState({ ...(history.state || {}), y: scrollY }, ""), 150);
+    };
+    addEventListener("scroll", on, { passive: true });
+    return () => removeEventListener("scroll", on);
+  }, []);
+}
+
+/* ---------- small pieces ---------- */
+export function IssuerName({ issuer, muted = false }: { issuer: string; muted?: boolean }) {
+  return (
+    <span className={"issuer" + (muted ? " muted" : "")}>
+      <i style={{ background: colors[issuer] ?? "var(--faint)" }} />
+      {issuer}
+    </span>
+  );
+}
+/** Accessible dialog: Escape closes, Tab stays inside, focus returns to the opener. */
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const el = box.current!;
+    const focusables = () =>
+      Array.from(el.querySelectorAll<HTMLElement>("button,a[href],input,select,textarea,[tabindex]:not([tabindex='-1'])")).filter((x) => !x.hasAttribute("disabled"));
+    focusables()[0]?.focus();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === "Tab") {
+        const f = focusables();
+        if (!f.length) return;
+        const first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", key);
+    const html = document.documentElement, prev = html.style.overflow;
+    html.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", key);
+      html.style.overflow = prev;
+      opener?.focus?.();
+    };
+  }, []);
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section ref={box} role="dialog" aria-modal="true" aria-label={title} className="card modal">
+        {children}
+      </section>
+    </div>
+  );
+}

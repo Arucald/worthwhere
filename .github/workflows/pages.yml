@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [codex/initial-build]
+  schedule:
+    # Hourly data refresh: CoinGecko market data (key from the repository secret) and Jupiter hourly quotes.
+    - cron: "7 * * * *"
 permissions:
   contents: read
 concurrency:
@@ -20,6 +23,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck && pnpm test && pnpm check:public
+      - name: Refresh market data
+        env:
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+        # If the refresh fails, the site still builds and shows the bundled snapshot with its date.
+        run: pnpm refresh || echo "::warning::Data refresh failed; the bundled snapshot will be shown"
+        timeout-minutes: 15
       - run: pnpm build
         env:
           DEPLOY_BASE: /worthwhere/

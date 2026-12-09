@@ -356,10 +356,10 @@ export default function Prism({
                         : "需白名单"
                       : completed && i === 0
                         ? english
-                          ? "Most shares"
+                          ? "Most tokens"
                           : "到手最多"
                         : english
-                          ? "Shares you get"
+                          ? "You get"
                           : "到手"}</span>{" "}
                     {q.reason !== "whitelist" && q.shares.toFixed(3)}
                   </small>
