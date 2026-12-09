@@ -5,7 +5,7 @@ export function useMotion(page: string) {
   let stopped=false, cleanup:()=>void=()=>{};
   void Promise.all([import('gsap'),import('lenis')]).then(([{gsap},{default:Lenis}])=>{
    if(stopped)return;
-   const lenis=new Lenis({lerp:.09});let frame=0;
+   const lenis=new Lenis({lerp:.09});const reset=()=>lenis.scrollTo(0,{immediate:true});document.addEventListener("ww:navigate",reset);let frame=0;
    const tick=(t:number)=>{lenis.raf(t);frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);
    const ctx=gsap.context(()=>{
     gsap.from('.hero h1',{y:28,filter:'blur(8px)',opacity:0,duration:1.1,ease:'expo.out'});
@@ -17,7 +17,7 @@ export function useMotion(page: string) {
     const move=(e:PointerEvent)=>{if(e.pointerType!=='mouse')return;const r=element.getBoundingClientRect();x((e.clientX-r.left-r.width/2)*.22);y((e.clientY-r.top-r.height/2)*.32);};
     const leave=()=>{x(0);y(0);};element.addEventListener('pointermove',move);element.addEventListener('pointerleave',leave);removers.push(()=>{element.removeEventListener('pointermove',move);element.removeEventListener('pointerleave',leave);gsap.killTweensOf(element);});
    }
-   cleanup=()=>{cancelAnimationFrame(frame);lenis.destroy();ctx.revert();removers.forEach(f=>f());};
+   cleanup=()=>{cancelAnimationFrame(frame);document.removeEventListener("ww:navigate",reset);lenis.destroy();ctx.revert();removers.forEach(f=>f());};
   });
   return ()=>{stopped=true;cleanup();};
  },[page]);

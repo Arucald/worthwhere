@@ -98,6 +98,7 @@ function App() {
     history.pushState(null, "", "#" + to + (s ? "?symbol=" + s : ""));
     setPage(to);
     window.scrollTo({ top: 0, behavior: "instant" });
+    document.dispatchEvent(new Event("ww:navigate"));
   };
   const t = (key: string, fallback?: string) =>
     translate(english, key, fallback);
