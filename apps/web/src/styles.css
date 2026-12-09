@@ -1445,3 +1445,5 @@ progress::-webkit-progress-value {
 }
 @media(min-width:901px){.hero h1{white-space:nowrap}}
 @media(max-width:900px){html[lang=en] .hero h1{font-size:36px;line-height:46px}}
+
+@media(max-width:900px){.beam-label .label-note{display:none}.beam-label small{white-space:nowrap}.beam-label{width:108px}}
