@@ -2,6 +2,8 @@
 
 Compare tokenized US stocks across issuers on Solana.
 
+[Snapshot preview](https://arucald.github.io/worthwhere/)
+
 ## Run locally
 
 Requires Node.js 20+ and pnpm 9.
