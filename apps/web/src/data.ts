@@ -7,7 +7,8 @@ import {
 export const stocks = raw.stocks;
 export const snapshotTime = raw.quoteAsOf;
 export function quoteStock(symbol: string, amount: number) {
-  const stock = stocks.find((s) => s.tic === symbol) ?? stocks[0];
+  const stock = stocks.find((s) => s.tic === symbol);
+  if (!stock) throw new RangeError("Unknown stock symbol");
   const quotes: Quote[] = stock.versions.flatMap((v) => {
     const price = interpolate(v.buy, amount),
       sell = interpolate(v.sell, amount);
