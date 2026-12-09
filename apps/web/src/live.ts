@@ -189,11 +189,11 @@ function writeHoldings(h: Holding[]) {
 }
 export function addHolding(input: Omit<Holding, "id" | "at">) {
   // Persist unscaled token units, including legacy holdings; corporate actions never change raw balances.
-  const h = { ...input, tokens: input.tokens / (input.multiplier ?? 1), multiplier: undefined, units: undefined };
+  const h = { ...input, tokens: Math.round(input.tokens / (input.multiplier ?? 1) * 10 ** input.dec) / 10 ** input.dec, multiplier: undefined, units: undefined };
   const all = readHoldings();
   const same = all.find((x) => x.symbol === h.symbol && x.issuer === h.issuer);
   if (same) {
-    same.tokens += h.tokens;
+    same.tokens = Math.round((same.tokens + h.tokens) * 10 ** same.dec) / 10 ** same.dec;
     same.cost += h.cost;
     same.at = Date.now();
   } else all.push({ ...h, id: `${h.symbol}-${h.issuer}`, at: Date.now() });
@@ -202,8 +202,12 @@ export function addHolding(input: Omit<Holding, "id" | "at">) {
 export function reduceHolding(id: string, sold: number) {
   writeHoldings(
     readHoldings()
-      .map((h) => (h.id === id ? { ...h, cost: h.cost * (1 - sold / h.tokens), tokens: h.tokens - sold } : h))
-      .filter((h) => h.tokens > 1e-9),
+      .map((h) => {
+        if (h.id !== id) return h;
+        const remaining = Math.max(0, Math.round((h.tokens - sold) * 10 ** h.dec)) / 10 ** h.dec;
+        return { ...h, cost: h.cost * remaining / h.tokens, tokens: remaining };
+      })
+      .filter((h) => h.tokens > 0),
   );
 }
 export function useHoldings() {

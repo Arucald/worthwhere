@@ -50,3 +50,8 @@ test("invalid bucket prices never become estimates",()=>{
  assert.equal(interpolate([Infinity,100,100],1000),null);
  assert.equal(interpolate([100,NaN,100],5000),null);
 });
+
+test("sell result reports quantized tokens rather than unsent fractional atoms",async()=>{
+ const q=await quoteSell({iss:"test",mint:"t",dec:6},1.0000009,{fetchImpl:async(input:any)=>new Response(JSON.stringify({inAmount:new URL(String(input)).searchParams.get("amount"),outAmount:"100000000"}))});
+ assert.equal(q.tokens,1);assert.equal(q.price,100);
+});

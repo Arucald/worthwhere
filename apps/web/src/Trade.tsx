@@ -494,7 +494,7 @@ function Sell({ symbol }: { symbol: string }) {
       try {
         unitScale(h.units!);
         const r = await quoteSell({ iss: h.issuer, mint: h.mint, dec: h.dec, units: h.units }, qty, { timeoutMs: 6000 });
-        if (!off) setState({ k: "ok", key, at: Date.now(), usd: r.usd, price: r.price, tokens: qty });
+        if (!off) setState({ k: "ok", key, at: Date.now(), usd: r.usd, price: r.price, tokens: r.tokens });
       } catch {
         if (!off) setState({ k: "failed" });
       }

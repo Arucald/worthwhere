@@ -140,5 +140,6 @@ export async function quoteSell(v: Version, tokens: number, o: Opts = {}) {
   const raw = BigInt(atoms);
   const leg = await order(v.mint, USDC, raw, o);
   const usd = leg.outAmount / 1e6;
-  return { issuer: v.iss, mint: v.mint, tokens, usd, price: usd / tokens, leg };
+  const actualTokens = Number(raw) / 10 ** v.dec * multiplier;
+  return { issuer: v.iss, mint: v.mint, tokens: actualTokens, usd, price: usd / actualTokens, leg };
 }
