@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { order, quoteBuy, USDC } from "../packages/quotes/src/jupiter";
+import { order, quoteBuy, quoteSell, USDC } from "../packages/quotes/src/jupiter";
 const response = (j: unknown) => new Response(JSON.stringify(j), { status: 200 });
 test("reject zero output, wrong amount, mismatched mint and error responses", async () => {
   for (const j of [
@@ -33,4 +33,13 @@ test("failed sell-back leaves unknown exit rather than manufactured zero loss", 
   const q = await quoteBuy({ iss: "test", mint: "token", dec: 6 }, 1000, { fetchImpl: async () => ++calls === 1 ? response({ inAmount: "1000000000", outAmount: "10000000" }) : new Response("", {status: 400}) });
   assert.equal(q.roundTripPct, null);
   assert.equal(q.sell, null);
+});
+
+test("selling the full displayed holding does not lose one atomic unit to floating point", async () => {
+  let amount: string | null = null;
+  await quoteSell({ iss: "xStocks", mint: "token", dec: 8 }, 966139466 / 1e8, { fetchImpl: async (input) => {
+    amount = new URL(String(input)).searchParams.get("amount");
+    return response({ inAmount: amount, outAmount: "995000000" });
+  } });
+  assert.equal(amount, "966139466");
 });

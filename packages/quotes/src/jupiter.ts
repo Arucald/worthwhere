@@ -104,7 +104,12 @@ export async function quoteBuy(v: Version, usd: number, o: Opts = {}): Promise<B
 }
 /** Sells `tokens` of an issuer's token for USDC. */
 export async function quoteSell(v: Version, tokens: number, o: Opts = {}) {
-  const raw = BigInt(Math.floor(tokens * 10 ** v.dec));
+  const scaled = tokens * 10 ** v.dec;
+  const nearest = Math.round(scaled);
+  // Division into display units can land one floating-point ULP below an integer.
+  const atoms = Math.abs(scaled - nearest) <= Math.abs(scaled) * Number.EPSILON
+    ? nearest : Math.floor(scaled);
+  const raw = BigInt(atoms);
   const leg = await order(v.mint, USDC, raw, o);
   const usd = leg.outAmount / 1e6;
   return { issuer: v.iss, mint: v.mint, tokens, usd, price: usd / tokens, leg };
