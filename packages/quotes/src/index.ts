@@ -58,7 +58,7 @@ export type Ranked = Quote & {
 };
 export function classify(q: Quote): { reason: Reason; deviation: number | null } {
   const deviation =
-    q.reference && q.reference > 0 ? (q.price / q.reference - 1) * 100 : null;
+    q.reference && Number.isFinite(q.reference) && q.reference > 0 ? (q.price / q.reference - 1) * 100 : null;
   let reason: Reason = null;
   if (RESTRICTED.has(q.issuer)) reason = "whitelist";
   else if (

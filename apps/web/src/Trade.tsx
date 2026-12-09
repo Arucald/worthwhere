@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useState } from "react";
+import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ExternalLink, RotateCw } from "lucide-react";
 import { colors, LIMITS, type Ranked } from "../../../packages/quotes/src/index";
 import { Lang, sp, useTx, cash, tokens, pct, ago, stamp, useNow, go, setQuery, IssuerName, type Route } from "./core";
@@ -113,6 +113,8 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
   const live = useQuotes(m, symbol, amount, nonce);
   const run = override && live && override.symbol === live.symbol && override.amount === live.amount && override.at >= live.at ? override : live;
   useEffect(() => setOverride(null), [symbol, amount, nonce]);
+  const latestRunId = useRef<string | undefined>(undefined);
+  latestRunId.current = run?.id;
   const ranked = run?.ranked;
   const eligible = ranked?.rows.filter((r) => r.eligible) ?? [];
   const chosen: Ranked | null = eligible.find((r) => r.issuer === picked) ?? ranked?.best ?? null;
@@ -133,7 +135,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               ? tx("报价已过期，重新询价", "Quote expired, ask again")
               : "";
   function confirm() {
-    if (!canOrder || !run || !chosen) return;
+    if (!canOrder || !run || !chosen || Date.now() - run.at >= QUOTE_TTL) return;
     const v = findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)!;
     addHolding({ symbol, issuer: chosen.issuer, mint: chosen.mint, dec: v.dec, tokens: chosen.shares, cost: run.amount });
     setReceipt({ issuer: chosen.issuer, tokens: chosen.shares, amount: run.amount, symbol });
@@ -243,7 +245,12 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                                         : tx("可以买", "Available")}
                       </small>
                       {st.state === "failed" && run && run.source === "live" && (
-                        <button className="text-link small" onClick={async (e) => (e.preventDefault(), setOverride(await retryIssuer(m, run, st.issuer)))}>
+                        <button className="text-link small" onClick={async (e) => {
+                          e.preventDefault();
+                          const requestId = run.id;
+                          const next = await retryIssuer(m, run, st.issuer);
+                          if (latestRunId.current === requestId) setOverride(next);
+                        }}>
                           {tx("单独重试", "Retry this one")}
                         </button>
                       )}
@@ -492,7 +499,7 @@ function Sell({ symbol }: { symbol: string }) {
     };
   }, [key, nonce]);
   const stale = state.k === "ok" && now - state.at > QUOTE_TTL;
-  const canSell = state.k === "ok" && state.key === key && !stale && !receipt;
+  const canSell = qtyOk && state.k === "ok" && state.key === key && !stale && !receipt;
   return (
     <>
       <aside>
@@ -575,7 +582,7 @@ function Sell({ symbol }: { symbol: string }) {
                   className="primary full"
                   disabled={!canSell}
                   onClick={() => {
-                    if (!canSell || state.k !== "ok") return;
+                    if (!canSell || state.k !== "ok" || Date.now() - state.at >= QUOTE_TTL) return;
                     reduceHolding(h.id, state.tokens);
                     setReceipt({ tokens: state.tokens, usd: state.usd, issuer: h.issuer });
                     setText("");

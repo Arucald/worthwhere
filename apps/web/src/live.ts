@@ -94,7 +94,7 @@ export function useQuotes(market: MarketData, symbol: string, amount: number | n
         }),
       );
     const push = (status: QuoteRun["status"], source: QuoteRun["source"] = "live", ranked = rank()) => {
-      const r: QuoteRun = { id, symbol, amount, status, source, issuers: states, at: Date.now(), ranked };
+      const r: QuoteRun = { id, symbol, amount, status, source, issuers: states, at: started, ranked };
       if (!ctl.signal.aborted) setRun(r);
       return r;
     };
@@ -154,8 +154,10 @@ export async function retryIssuer(market: MarketData, run: QuoteRun, issuer: str
       return [toQuote(s.quote, run.amount, stock.ref, vv.holders, vv.logo)];
     }),
   );
-  const next: QuoteRun = { ...run, id: `q${++seq}-${Date.now()}`, issuers: states, ranked, at: Date.now(), status: ranked.rows.length ? "done" : "failed" };
-  cache.set(`${run.symbol}|${run.amount}|${simMode() ?? ""}`, next);
+  const next: QuoteRun = { ...run, id: `q${++seq}-${Date.now()}`, issuers: states, ranked, source: "live", at: run.at, status: ranked.rows.length ? "done" : "failed" };
+  const cacheKey = `${run.symbol}|${run.amount}|${simMode() ?? ""}`;
+  const current = cache.get(cacheKey);
+  if (!current || current.id === run.id) cache.set(cacheKey, next);
   return next;
 }
 
@@ -164,7 +166,13 @@ export type Holding = { id: string; symbol: string; issuer: string; mint: string
 const KEY = "ww-holdings";
 export function readHoldings(): Holding[] {
   try {
-    return JSON.parse(localStorage.getItem(KEY) || "[]");
+    const value: unknown = JSON.parse(localStorage.getItem(KEY) || "[]");
+    if (!Array.isArray(value)) return [];
+    return value.filter((h): h is Holding => !!h && typeof h === "object" &&
+      [h.id, h.symbol, h.issuer, h.mint].every((v) => typeof v === "string" && v.length > 0) &&
+      Number.isInteger(h.dec) && h.dec >= 0 && h.dec <= 18 &&
+      Number.isFinite(h.tokens) && h.tokens > 0 && Number.isFinite(h.cost) && h.cost >= 0 &&
+      Number.isFinite(h.at));
   } catch {
     return [];
   }

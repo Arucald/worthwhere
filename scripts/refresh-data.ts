@@ -38,7 +38,7 @@ async function cg(path: string): Promise<any> {
   }
   if (!KEY) throw new Error("COINGECKO_API_KEY is not set");
   for (let attempt = 0; attempt < 4; attempt++) {
-    const res = await fetch(CG + path, { headers: { "x-cg-pro-api-key": KEY, accept: "application/json" } });
+    const res = await fetch(CG + path, { headers: { "x-cg-pro-api-key": KEY, accept: "application/json" }, signal: AbortSignal.timeout(15000) });
     if (res.status === 429) {
       await sleep(5000 * (attempt + 1));
       continue;
@@ -159,7 +159,7 @@ async function main() {
   const allMints = registry.stocks.flatMap((s) => s.versions.map((v) => v.mint));
   if (!OFFLINE)
     for (let i = 0; i < allMints.length; i += 40) {
-      const res = await fetch("https://lite-api.jup.ag/tokens/v2/search?query=" + allMints.slice(i, i + 40).join(","));
+      const res = await fetch("https://lite-api.jup.ag/tokens/v2/search?query=" + allMints.slice(i, i + 40).join(","), { signal: AbortSignal.timeout(10000) });
       if (res.ok) for (const t of await res.json()) decimals.set(t.id, t.decimals);
       await sleep(800);
     }

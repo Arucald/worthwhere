@@ -21,6 +21,9 @@ function App() {
   useScrollMemory();
   useEffect(() => {
     document.documentElement.lang = english ? "en" : "zh-CN";
+    const url = new URL(location.href);
+    url.searchParams.set("lang", english ? "en" : "zh");
+    history.replaceState(history.state, "", url);
     document.title = english ? "Worthwhere · Compare tokenized US stocks on Solana" : "哪里值得买 · 链上美股比价";
     try {
       localStorage.setItem("ww-lang", english ? "en" : "zh");

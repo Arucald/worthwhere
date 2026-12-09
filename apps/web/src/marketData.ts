@@ -68,14 +68,31 @@ export function useMarketData() {
   const [data, setData] = useState<MarketData>(bundled);
   useEffect(() => {
     let off = false;
-    fetch(import.meta.env.BASE_URL + "data/market.json", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (!off && j && Array.isArray(j.stocks) && j.stocks.length) setData(j);
-      })
-      .catch(() => {});
+    let ctl: AbortController | null = null;
+    const refresh = async () => {
+      ctl?.abort();
+      ctl = new AbortController();
+      const current = ctl;
+      const timeout = setTimeout(() => current.abort(), 10000);
+      try {
+        const r = await fetch(import.meta.env.BASE_URL + "data/market.json", { cache: "no-store", signal: current.signal });
+        const j: unknown = r.ok ? await r.json() : null;
+        if (!off && isMarketData(j)) setData(j);
+      } catch {
+        // Keep the last valid data and its original timestamp.
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
+    void refresh();
+    const timer = setInterval(() => { if (!document.hidden) void refresh(); }, 60000);
+    const visible = () => { if (!document.hidden) void refresh(); };
+    document.addEventListener("visibilitychange", visible);
     return () => {
       off = true;
+      ctl?.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", visible);
     };
   }, []);
   return data;
@@ -105,4 +122,28 @@ export function bucketQuotes(m: MarketData, tic: string, amount: number): Quote[
       } satisfies Quote,
     ];
   });
+}
+
+export function isMarketData(value: unknown): value is MarketData {
+  const x = value as MarketData | null;
+  const finite = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  const nullable = (v: unknown) => v === null || finite(v);
+  const texts = (v: unknown) => Array.isArray(v) && v.every((s) => typeof s === "string");
+  try {
+    return !!x && ["live", "snapshot"].includes(x.mode) &&
+      Number.isFinite(Date.parse(x.asOf)) && Number.isFinite(Date.parse(x.quotesAsOf)) &&
+      [x.kpis.tokenCap, x.kpis.tokenCount, x.kpis.tokenVol, x.kpis.tokenVolCount, x.kpis.coveredVol, x.kpis.coveredPerp].every(finite) && nullable(x.kpis.coveredCexShare) &&
+      Array.isArray(x.stocks) && x.stocks.length > 0 && x.stocks.every((s) =>
+        [s.id, s.tic, s.cn, s.en].every((v) => typeof v === "string") && nullable(s.ref) &&
+        texts(s.refVenues) && finite(s.spot) && finite(s.perp) &&
+        (s.gap10k === null || (finite(s.gap10k.usd) && typeof s.gap10k.best === "string" && typeof s.gap10k.worst === "string")) &&
+        Array.isArray(s.venues) && s.venues.every((v) => typeof v.venue === "string" && typeof v.token === "string" && finite(v.px) && finite(v.vol) && nullable(v.spread)) &&
+        Array.isArray(s.versions) && s.versions.every((v) => typeof v.iss === "string" && typeof v.mint === "string" &&
+          Number.isInteger(v.dec) && v.dec >= 0 && v.dec <= 18 &&
+          Array.isArray(v.buy) && v.buy.length === 3 && v.buy.every(nullable) &&
+          Array.isArray(v.rt) && v.rt.length === 3 && v.rt.every(nullable))) &&
+      Array.isArray(x.cex) && x.cex.every((v) => typeof v.name === "string" && finite(v.vol) && nullable(v.spread)) &&
+      Array.isArray(x.chains) && x.chains.every((v) => typeof v.name === "string" && finite(v.vol) && texts(v.dex)) &&
+      Array.isArray(x.issuers) && x.issuers.every((v) => typeof v.name === "string" && finite(v.vol) && finite(v.share));
+  } catch { return false; }
 }

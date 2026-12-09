@@ -161,7 +161,7 @@ function StockDetail({ stock }: { stock: Stock }) {
   const tx = useTx(), en = useContext(Lang), m = useMarket();
   return (
     <main className="market">
-      <button className="text-link back" onClick={() => history.length > 1 ? history.back() : go("/market")}>
+      <button className="text-link back" onClick={() => go("/market")}>
         <ArrowLeft size={16} /> {tx("回到全景", "Back to overview")}
       </button>
       <h1>

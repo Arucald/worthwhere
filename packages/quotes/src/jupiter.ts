@@ -4,6 +4,7 @@ export const JUPITER = "https://lite-api.jup.ag/ultra/v1/order";
 export type Leg = {
   inAmount: number;
   outAmount: number;
+  outAmountRaw: string;
   router: string;
   route: string[];
   requestId: string | null;
@@ -25,6 +26,8 @@ export async function order(
   amountRaw: bigint,
   { signal, timeoutMs = 6000, fetchImpl = fetch }: Opts = {},
 ): Promise<Leg> {
+  if (amountRaw <= 0n) throw new QuoteError("no-route", "amount must be positive");
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
   const ctl = new AbortController(),
     timer = setTimeout(() => ctl.abort("timeout"), timeoutMs);
   const stop = () => ctl.abort("cancel");
@@ -42,11 +45,16 @@ export async function order(
     }
     if (!res.ok) throw new QuoteError("http", `HTTP ${res.status}`);
     const j: any = await res.json();
-    if (!j || !j.outAmount || j.error)
-      throw new QuoteError("no-route", String(j?.error ?? "no route"));
+    if (!j || j.error || j.errorCode ||
+        !/^\d+$/.test(String(j.inAmount)) || !/^\d+$/.test(String(j.outAmount)) ||
+        BigInt(j.inAmount) !== amountRaw || BigInt(j.outAmount) <= 0n ||
+        !Number.isFinite(Number(j.outAmount)) ||
+        (j.inputMint && j.inputMint !== inputMint) || (j.outputMint && j.outputMint !== outputMint))
+      throw new QuoteError("no-route", String(j?.error ?? "invalid quote"));
     return {
       inAmount: Number(j.inAmount),
       outAmount: Number(j.outAmount),
+      outAmountRaw: String(j.outAmount),
       router: String(j.router ?? ""),
       route: (j.routePlan ?? [])
         .map((r: any) => r?.swapInfo?.label)
@@ -77,7 +85,7 @@ export async function quoteBuy(v: Version, usd: number, o: Opts = {}): Promise<B
   const tokens = buy.outAmount / 10 ** v.dec;
   let sell: Leg | null = null;
   try {
-    sell = await order(v.mint, USDC, BigInt(buy.outAmount), o);
+    sell = await order(v.mint, USDC, BigInt(buy.outAmountRaw), o);
   } catch (e) {
     if (e instanceof QuoteError) sell = null;
     else throw e;

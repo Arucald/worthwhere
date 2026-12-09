@@ -76,3 +76,8 @@ test("reference only weights valid positive volumes", () => {
   );
   assert.equal(weightedReference([]), null);
 });
+
+test("non-finite reference cannot produce a recommendation", () => {
+  assert.equal(rankQuotes([q("Ondo", 100, { reference: Infinity })]).best, null);
+  assert.equal(rankQuotes([q("Ondo", 100, { reference: NaN })]).best, null);
+});
