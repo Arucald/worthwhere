@@ -2003,3 +2003,38 @@ button.small { min-height: 34px; padding: 4px 14px; font-size: 13px; border-colo
 }
 
 @media (max-width: 1200px) and (min-width: 901px) { .four-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ===== v4: trade and portfolio on the component set ===== */
+.order-card .chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.order-card .chips button { height: 36px; min-height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 14px; }
+.order-card .chips button:hover { background: var(--surface-2); color: var(--text-2); }
+.order-card .chips button[aria-pressed="true"] { background: var(--line); color: var(--text); font-weight: 600; }
+.field { display: flex; flex-direction: column; gap: 6px; margin-top: 18px; }
+.field-label { font-size: 13px; color: var(--faint); }
+.stock-pick { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface-sunk); border: 1px solid #2a3240; border-radius: 12px; color: var(--text); cursor: pointer; margin: 0; }
+.stock-pick:hover { border-color: var(--line-strong); }
+.stock-pick:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
+.stock-pick-text { flex: 1; display: flex; flex-direction: column; line-height: 1.35; font-size: 15px; }
+.stock-pick-text small { font-size: 12px; color: var(--faint); }
+.stock-pick > svg { color: var(--muted); }
+.stock-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
+.pick-row input[type="radio"] { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin: 0; border-radius: 50%; border: 1.5px solid #5a6474; background: transparent; }
+.pick-row input[type="radio"]:checked { border: 5px solid var(--text); }
+.pick-row input[type="radio"]:disabled { border-color: #2a3240; }
+.pick-row input[type="radio"]:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.result-sk { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.result-sk li { height: 14px; border-radius: 4px; background: var(--line-soft); animation: sk 1.2s ease-in-out infinite alternate; }
+.result-sk li:nth-child(1) { width: 46%; } .result-sk li:nth-child(2) { width: 62%; } .result-sk li:nth-child(3) { width: 38%; }
+.result-name { animation: none; opacity: 1; filter: none; }
+
+.sim-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+.portfolio-head { grid-template-columns: 1fr; }
+.portfolio-sum.card { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 0; }
+.portfolio-sum.card p { background: none; box-shadow: none; border-radius: 0; padding: 22px 24px; border-left: 1px solid var(--line); }
+.portfolio-sum.card p:first-child { border-left: 0; }
+.portfolio-sum .edge, .portfolio-sum .edge b { background: none; box-shadow: none; color: var(--text); }
+@media (max-width: 900px) {
+  .portfolio-sum.card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .portfolio-sum.card p:nth-child(3) { border-left: 0; }
+  .portfolio-sum.card p:nth-child(n+3) { border-top: 1px solid var(--line); }
+}

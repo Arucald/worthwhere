@@ -52,18 +52,16 @@ export default function Portfolio() {
           <h1>{tx("我的模拟持仓", "My simulated portfolio")}</h1>
           <p className="intro">
             {tx(
-              "每一笔都按下单那一刻的真实报价记账，现在值多少，按“马上全部卖掉能拿回多少”实时计算，卖出成本已经扣掉。",
-              "Every buy is booked at the real quote of that moment. Value is what selling everything right now would return, from live quotes, after the cost of getting out.",
+              "每一笔都按下单那一刻的真实报价记账；现在值多少，按马上全部卖掉能拿回多少实时计算。",
+              "Every buy is booked at the real quote of that moment; value is what selling everything right now would return.",
             )}
           </p>
+          <p className="sim-line">
+            <span className="badge demo">{tx("模拟交易", "Simulated")}</span>
+            {tx("为了参赛只做模拟，不连钱包、不动用资金。正式版接上 Solana 钱包，按同样的推荐在 Jupiter 成交。", "Simulated for the contest: no wallet, no funds. With a Solana wallet, the same picks would fill on Jupiter.")}
+          </p>
         </div>
-        <aside className="sim-note">
-          <b>{tx("为什么是模拟", "Why simulated")}</b>
-          <p>{tx(
-            "为了参赛，这一版只做模拟交易：不连钱包、不动用资金。报价和推荐都是真的，正式版接上 Solana 钱包，就能按同样的推荐直接在 Jupiter 成交。",
-            "For the contest this build only simulates: no wallet, no funds. Quotes and picks are real; a version with a Solana wallet connected would fill the same picks on Jupiter.",
-          )}</p>
-        </aside>
+
       </section>
 
       {holdings.length === 0 ? (
@@ -74,7 +72,7 @@ export default function Portfolio() {
         </section>
       ) : (
         <>
-          <section className="portfolio-sum">
+          <section className="card portfolio-sum">
             <p><span>{tx("投入", "Put in")}</span><b className="num">{cash(cost, 2)}</b></p>
             <p><span>{tx("现在值", "Worth now")}</span><b className="num">{allIn ? cash(worth, 2) : loading ? "…" : "—"}</b></p>
             <p><span>{tx("盈亏", "Gain / loss")}</span><b className={"num " + (allIn ? (pnl >= 0 ? "up" : "down") : "")}>{allIn ? `${pnl >= 0 ? "+" : "−"}${cash(Math.abs(pnl), 2)}` : loading ? "…" : "—"}</b></p>

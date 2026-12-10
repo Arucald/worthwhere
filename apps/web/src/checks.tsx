@@ -142,3 +142,36 @@ export function useReveal(id: string | undefined, ready: boolean, loadingShown =
   }, [id, ready]);
   return n;
 }
+
+/**
+ * The reasons under the trade page's pick, as one plain list (design: three to five short lines, the warning last in orange).
+ * Same facts as the four checks: real contract, how it fills, price against the stock, sell-back cost.
+ */
+export function Reasons({ symbol, res, chosen, router }: { symbol: string; res: Result; chosen: Ranked; router: string }) {
+  const tx = useTx(), m = useMarket(), en = useContext(Lang);
+  const s = findStock(m, symbol);
+  const sp = useStockPrice(s);
+  const look = useLookalikes(s.tic, s.versions.map((v) => v.mint));
+  const sym = s.versions.find((v) => v.iss === chosen.issuer)?.sym ?? "";
+  const lines: { text: string; warn?: boolean }[] = [];
+  lines.push({ text: look && look.fakes > 0
+    ? tx(`${sym} 是 ${chosen.issuer} 的官方合约；Jupiter 上另有 ${look.fakes} 个同名代币，本站不收录`, `${sym} is ${chosen.issuer}'s official contract; ${look.fakes} namesakes on Jupiter are not listed`)
+    : tx(`${sym} 是 ${chosen.issuer} 的官方合约`, `${sym} is ${chosen.issuer}'s official contract`) });
+  if (router) lines.push({ text: router === "jupiterz" ? tx("做市商直接报价，成交价锁定，没有滑点", "A market maker quotes directly; the price is locked") : tx("链上池子成交，报价已经算上这个金额的滑点", "Fills from onchain pools; the quote already includes slippage for this amount") });
+  if (sp) {
+    const dev = (chosen.price / sp.px - 1) * 100;
+    const venue = venueName(sp.venue, en);
+    const what = sp.kind === "close" ? tx(`${venue}上个收盘价`, `the last ${venue} close`) : sp.kind === "live" ? tx(`${venue}实时价`, `the live ${venue} price`) : tx(`${venue}正股价`, `the ${venue} price`);
+    const limit = sp.kind === "close" ? 3 : WARN_PCT;
+    lines.push({ text: (dev >= 0 ? tx(`比${what}贵 ${dev.toFixed(2)}%`, `${dev.toFixed(2)}% above ${what}`) : tx(`比${what}便宜 ${Math.abs(dev).toFixed(2)}%`, `${Math.abs(dev).toFixed(2)}% below ${what}`))
+      + (dev >= limit ? tx("，偏贵，可以换一家或分批买", "; on the high side") : tx("，在正常范围内", ", within the normal range")), warn: dev >= limit });
+  } else if (chosen.deviation != null) {
+    lines.push({ text: chosen.deviation >= 0 ? tx(`比参考价贵 ${chosen.deviation.toFixed(2)}%`, `${chosen.deviation.toFixed(2)}% above reference`) : tx(`比参考价便宜 ${Math.abs(chosen.deviation).toFixed(2)}%`, `${Math.abs(chosen.deviation).toFixed(2)}% below reference`) });
+  }
+  if (chosen.roundTripPct != null) lines.push({ text: chosen.roundTripPct >= 0 ? tx(`买完立刻卖回，少拿 ${chosen.roundTripPct.toFixed(2)}%`, `Selling straight back costs ${chosen.roundTripPct.toFixed(2)}%`) : tx("买完立刻卖回，几乎不亏", "Selling straight back costs almost nothing") });
+  const avoid = !res.close && res.worst && res.worst !== chosen && (res.worst.lossUsd ?? 0) >= 0.005 ? res.worst : null;
+  if (avoid) lines.push({ warn: true, text: avoid.reason === "exit-loss"
+    ? tx(`别选 ${avoid.issuer}：少拿 ${usd(avoid.lossUsd ?? 0)}，卖回去还要亏 ${avoid.roundTripPct!.toFixed(2)}%`, `Avoid ${avoid.issuer}: ${usd(avoid.lossUsd ?? 0)} less, and selling back loses ${avoid.roundTripPct!.toFixed(2)}%`)
+    : tx(`别选 ${avoid.issuer}：少拿 ${usd(avoid.lossUsd ?? 0)}`, `Avoid ${avoid.issuer}: ${usd(avoid.lossUsd ?? 0)} less`) });
+  return <ul className="result-why">{lines.map((l, i) => <li key={i} className={l.warn ? "warn" : ""}>{l.text}</li>)}</ul>;
+}

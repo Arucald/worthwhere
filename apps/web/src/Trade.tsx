@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ExternalLink, RotateCw } from "lucide-react";
 import { colors, LIMITS, RESTRICTED, unitScale, assertUnitsTradable, unitsTransition, type Ranked, type BuyQuote, type MintUnits } from "../../../packages/quotes/src/index";
-import { Lang, sp, useTx, cash, usd, tokens, pct, ago, stamp, useNow, go, setQuery, IssuerName, IssuerMark, type Route } from "./core";
+import { Lang, sp, useTx, cash, usd, tokens, pct, ago, stamp, useNow, go, setQuery, IssuerName, IssuerMark, StockMark, type Route } from "./core";
 import { useMarket, findStock, hourlyBasis } from "./marketData";
 import {
   useQuotes,
@@ -19,7 +19,7 @@ import {
   type Holding,
 } from "./live";
 import { verdict, rowTag, reasonText, SourceLine, failText } from "./verdicts";
-import { Checklist, useReveal } from "./checks";
+import { Reasons } from "./checks";
 import { VenueTable } from "./Market";
 
 const jupiterLink = (mint: string) => `https://jup.ag/swap/USDC-${mint}`;
@@ -70,23 +70,31 @@ function SideSwitch({ side, symbol }: { side: "buy" | "sell"; symbol: string }) 
 }
 function StockSelect({ symbol }: { symbol: string }) {
   const tx = useTx(), en = useContext(Lang), m = useMarket();
+  const s = findStock(m, symbol);
+  const n = s.versions.length;
   return (
-    <label>
-      {tx("股票", "Stock")}
-      <select
-        value={symbol}
-        onChange={(e) => {
-          setQuery({ symbol: e.target.value, issuer: undefined });
-          dispatchEvent(new Event("ww:route"));
-        }}
-      >
-        {m.stocks.map((s) => (
-          <option key={s.tic} value={s.tic}>
-            {s.tic} · {en ? s.en : s.cn}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="field">
+      <span className="field-label">{tx("股票", "Stock")}</span>
+      <label className="stock-pick">
+        <StockMark tic={s.tic} size={36} />
+        <span className="stock-pick-text"><span><b className="num">{s.tic}</b> {en ? s.en : s.cn}</span><small>{tx(`Solana 上 ${n} 家发行`, `${n} issuers on Solana`)}</small></span>
+        <ChevronDown size={16} aria-hidden="true" />
+        <select
+          aria-label={tx("股票", "Stock")}
+          value={symbol}
+          onChange={(e) => {
+            setQuery({ symbol: e.target.value, issuer: undefined });
+            dispatchEvent(new Event("ww:route"));
+          }}
+        >
+          {m.stocks.map((x) => (
+            <option key={x.tic} value={x.tic}>
+              {x.tic} · {en ? x.en : x.cn}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
   );
 }
 /* ================= BUY ================= */
@@ -120,7 +128,6 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
   useEffect(() => { if (fresh?.status !== "loading") setAuto(false); }, [fresh?.status]);
   useEffect(() => setOverride(null), [symbol, amount, nonce]);
   useEffect(() => { autoCount.current = 0; }, [symbol, amount]);
-  const shown = useReveal(run?.id, !!run && run.status !== "loading", 1, auto);
   const latestRunId = useRef<string | undefined>(undefined);
   latestRunId.current = run?.id;
   const ranked = run?.ranked;
@@ -243,7 +250,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                   ? tx(`正在问 ${asked} 家发行方，已回 ${run.issuers.filter((x) => x.state === "ok").length} 家`, `Asking ${asked} issuers, ${run.issuers.filter((x) => x.state === "ok").length} answered`)
                   : tx("正在询价…", "Getting quotes…")}
               </h2>
-              <Checklist symbol={symbol} res={null} shown={1} />
+              <ul className="result-sk" aria-hidden="true"><li /><li /><li /></ul>
             </>
           ) : run.status === "failed" ? (
             <>
@@ -256,25 +263,20 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               <p className="lead">{chosen && chosen !== best ? tx(`用 ${cash(run.amount)} 买${name}，你选了`, `Putting ${cash(run.amount)} into ${name}, you picked`) : tx(`用 ${cash(run.amount)} 买${name}，最值的是`, `Putting ${cash(run.amount)} into ${name}, the best deal is`)}</p>
               {chosen ? (
                 <>
-                  <div className={"result-name" + (shown >= 2 ? " pop" : " hold")}>
+                  <div className="result-name">
                     <IssuerMark issuer={chosen.issuer} size={44} />
                     <h2>{chosen.issuer}</h2>
-                    {chosen === best && ranked && !ranked.close && (ranked.costUsd ?? 0) >= 0.005 && <span className="win-badge num">{tx(`比选错多拿 ${usd(ranked.costUsd ?? 0)}`, `${usd(ranked.costUsd ?? 0)} more than a wrong pick`)}</span>}
-                    {chosen === best && ranked?.close && <span className="win-badge calm">{tx("几家差不多", "All close")}</span>}
                   </div>
                   <p className="result-main">
                     {chosen === best
-                      ? tx(`预计到手 ${tokens(chosen.shares)} 枚`, `Expect ${tokens(chosen.shares)} tokens`)
+                      ? ranked?.close
+                        ? tx(`预计到手 ${tokens(chosen.shares)} 枚，几家差不到 ${usd(Math.max(0.01, ranked.costUsd ?? 0))}`, `Expect ${tokens(chosen.shares)} tokens; all within ${usd(Math.max(0.01, ranked.costUsd ?? 0))}`)
+                        : ranked?.second
+                          ? tx(`预计到手 ${tokens(chosen.shares)} 枚，比第二名多拿 ${usd(ranked.gapUsd ?? 0)}`, `Expect ${tokens(chosen.shares)} tokens, ${usd(ranked.gapUsd ?? 0)} more than the runner-up`)
+                          : tx(`预计到手 ${tokens(chosen.shares)} 枚`, `Expect ${tokens(chosen.shares)} tokens`)
                       : tx(`预计到手 ${tokens(chosen.shares)} 枚，比 ${best?.issuer} 少拿 ${usd(vsBest)}`, `Expect ${tokens(chosen.shares)} tokens, ${usd(vsBest)} less than ${best?.issuer}`)}
                   </p>
-                  <Checklist symbol={symbol} res={ranked ?? null} chosen={chosen} shown={shown} />
-                  {avoid && !ranked?.close && (avoid.lossUsd ?? 0) >= 0.005 && shown >= 4 && (
-                    <p className="avoid">
-                      {avoid.reason === "exit-loss"
-                        ? tx(`别选 ${avoid.issuer}：这个金额它的池子太浅，买进就贵，马上卖回还要再亏 ${avoid.roundTripPct!.toFixed(2)}%。`, `Avoid ${avoid.issuer}: its pools are too thin for this amount; you pay more, and selling back loses another ${avoid.roundTripPct!.toFixed(2)}%.`)
-                        : tx(`别选 ${avoid.issuer}：同样的钱少拿 ${usd(avoid.lossUsd ?? 0)}。`, `Avoid ${avoid.issuer}: ${usd(avoid.lossUsd ?? 0)} less for the same money.`)}
-                    </p>
-                  )}
+                  {ranked && <Reasons symbol={symbol} res={ranked} chosen={chosen} router={chosenRouter} />}
                 </>
               ) : (
                 <>
