@@ -179,8 +179,8 @@ function Lookalikes({ symbol }: { symbol: string }) {
         <h2>{tx("同一个代码，真的假的混在一起", "Same ticker, real and fake mixed together")}</h2>
         <p>
           {tx(
-            `链上发币没有门槛，谁都能把自己的币叫作 ${s.tic}。${name}真正由机构发行、背后有股票托管的，只有右边这 ${open.length} 个；其余同名的跟${name}毫无关系，有的还自称“官方”。`,
-            `Anyone can issue a coin and call it ${s.tic}. Only the ${open.length} on the right are issued by firms that hold the real ${name} stock; the other namesakes have nothing to do with it, and some call themselves "official".`,
+            `链上发币没有门槛，谁都能把自己的币叫作 ${s.tic}。${name}真正由机构发行、背后有股票托管的，只有这 ${open.length} 个；其余同名的跟${name}毫无关系，有的还自称“官方”。`,
+            `Anyone can issue a coin and call it ${s.tic}. Only these ${open.length} are issued by firms that hold the real ${name} stock; the other namesakes have nothing to do with it, and some call themselves "official".`,
           )}
         </p>
         <p className="look-tip">

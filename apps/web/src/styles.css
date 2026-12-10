@@ -1908,3 +1908,11 @@ tbody th[scope="row"] { font-size: 15px; color: var(--text); padding: 16px 12px;
 .order-card .chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .order-card .chips button { padding: 8px 4px; min-width: 0; font-size: 14px; }
 @media (max-width: 900px) { .checker-amount .amount-field { flex: 1 1 140px; } }
+.home-hero-copy, .checker, .checker-ask { min-width: 0; }
+.checker-ask .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.checker-ask .seg::-webkit-scrollbar { display: none; }
+.checker-ask .seg button { flex: 0 0 auto; }
+@media (max-width: 900px) {
+  .home-hero { grid-template-columns: minmax(0, 1fr); }
+  .checker.card { padding: 18px 16px; }
+}
