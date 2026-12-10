@@ -22,7 +22,7 @@ test("invalid RPC structure retries and remains unavailable",async()=>{
 });
 test("24h metadata age and activation guard are independent of balance conversion",()=>{
  const now=Date.now();const u:MintUnits={decimals:8,multiplier:1,nextMultiplier:1.02,effectiveAt:Math.floor(now/1000),checkedAt:new Date(now-3*3600000).toISOString(),slot:123};
- assert.equal(UNIT_MAX_AGE_MS,86400000);assert.equal(unitScale(u,now),1.02);
+ assert.equal(UNIT_MAX_AGE_MS,3*86400000);assert.equal(unitScale(u,now),1.02);
  assert.throws(()=>assertUnitsTradable(u,now),/activation/);
  assert.equal(failReason(new Error("Mint units activation in progress")),"units-transition");
  assert.equal(assertUnitsTradable(u,u.effectiveAt*1000+UNIT_ACTIVATION_PAUSE_MS+1),1.02);

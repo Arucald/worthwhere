@@ -37,7 +37,7 @@ gap vs. best      (Q_best − Q_i) × reference price
 - **Every comparison:** Jupiter quotes, live from the browser. Quotes expire after 30 seconds.
 - **Hourly, best effort:** a scheduled GitHub Action runs `scripts/refresh-data.ts`. It reads CoinGecko with the `COINGECKO_API_KEY` repository secret, reads the mint accounts, and quotes $1K / $10K / $50K for every issuer. The result is `data/market.json`. GitHub can start scheduled runs late or skip them, so pages always show the real collection time; the workflow can also be run by hand from the Actions tab. The key never reaches the browser, the build output or the logs. The home page example uses these hourly quotes; the trade page always asks Jupiter live.
 - **If the hourly data is missing:** the page uses the snapshot bundled in `demo-data/market-fallback.json`, says so with its date, and turns simulated ordering off.
-- **If the multipliers are older than 24 hours, missing or changed during a quote:** simulated ordering is off for that token and the page says why.
+- **If the multipliers are older than 3 days, missing, changing within 15 minutes, or changed during a quote:** simulated ordering is off for that token and the page says why.
 
 Mint-account requests retry three times. If they still fail, fresh CoinGecko data is published with conversion metadata absent; affected tokens cannot be ordered. Known multiplier activations pause quotes and simulated orders for 15 minutes before and after the effective time; balance display still uses the applicable multiplier.
 

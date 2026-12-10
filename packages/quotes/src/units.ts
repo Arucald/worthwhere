@@ -3,7 +3,8 @@ export type MintUnits = {
   decimals: number; multiplier: number; nextMultiplier: number; effectiveAt: number;
   checkedAt: string; slot: number;
 };
-export const UNIT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** Multiplier changes are scheduled onchain ahead of time (nextMultiplier, effectiveAt) and paused around activation, so a 3-day-old check stays usable when the scheduled refresh runs late. */
+export const UNIT_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 export function parseMintUnits(account: any, slot: number, checkedAt: string): MintUnits {
   const info = account?.data?.parsed?.info;
   if (account?.data?.parsed?.type !== "mint" || !Number.isInteger(info?.decimals) || info.decimals < 0 || info.decimals > 18)
