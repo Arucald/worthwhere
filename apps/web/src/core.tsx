@@ -137,10 +137,26 @@ export function useScrollMemory() {
 }
 
 /* ---------- small pieces ---------- */
+/** Two-letter marks stand in for issuer logos until official assets are licensed. */
+const ISSUER_MARK: Record<string, string> = { xStocks: "xS", Ondo: "On", Backpack: "Bp", Securitize: "Se" };
+export function IssuerMark({ issuer, size = 28 }: { issuer: string; size?: number }) {
+  return (
+    <i className="issuer-mark num" aria-hidden="true" style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}>
+      {ISSUER_MARK[issuer] ?? issuer.slice(0, 2)}
+    </i>
+  );
+}
+export function StockMark({ tic, size = 32 }: { tic: string; size?: number }) {
+  return (
+    <i className="stock-mark num" aria-hidden="true" style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}>
+      {tic[0]}
+    </i>
+  );
+}
 export function IssuerName({ issuer, muted = false }: { issuer: string; muted?: boolean }) {
   return (
     <span className={"issuer" + (muted ? " muted" : "")}>
-      <i style={{ background: colors[issuer] ?? "var(--faint)" }} />
+      <IssuerMark issuer={issuer} size={22} />
       {issuer}
     </span>
   );

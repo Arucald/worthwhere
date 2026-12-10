@@ -51,6 +51,19 @@ test("'any of them is fine' checks every eligible quote, not just the top two", 
   assert.equal(r.close, false);
   assert.ok(r.spreadUsd! > r.gapUsd!);
 });
+test("cost of a wrong pick counts issuers that are not recommended", () => {
+  const r = rankQuotes([q("xStocks", 100), q("Ondo", 100.1), q("Backpack", 103, { roundTripPct: 5 })]);
+  assert.equal(r.best?.issuer, "xStocks");
+  assert.equal(r.worst?.issuer, "Backpack");
+  assert.ok(Math.abs(r.costUsd! - (100 - 10000 / 103) * 100) < 1e-9);
+  assert.equal(r.close, false);
+  assert.ok(r.rows.find((x) => x.issuer === "Backpack")!.lossUsd! > 0);
+});
+test("an excluded issuer that gives more tokens never makes the choice 'close'", () => {
+  const r = rankQuotes([q("xStocks", 100), q("Ondo", 99.9, { roundTripPct: 2 })]);
+  assert.equal(r.costUsd, 0);
+  assert.equal(r.close, false);
+});
 test("whitelist rows are never compared and never show a zero loss", () => {
   const r = rankQuotes([q("Securitize", 95), q("xStocks", 100), q("Ondo", 101)]);
   const s = r.rows.find((x) => x.issuer === "Securitize")!;

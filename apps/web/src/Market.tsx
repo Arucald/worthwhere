@@ -1,10 +1,10 @@
 import React, { useContext, useMemo, useState } from "react";
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronUp, ExternalLink } from "lucide-react";
-import { Lang, sp, useTx, cash, usd, big, pct, ago, stamp, useNow, go, setQuery, IssuerName, type Route } from "./core";
-import { useMarket, findStock, type Stock, type MarketData } from "./marketData";
+import { Lang, sp, useTx, cash, usd, big, pct, ago, stamp, useNow, go, setQuery, IssuerName, IssuerMark, StockMark, type Route } from "./core";
+import { rankQuotes } from "../../../packages/quotes/src/index";
+import { useMarket, findStock, bucketQuotes, hourlyBasis, type Stock, type MarketData } from "./marketData";
 
 const SOLANA_ISSUERS = new Set(["xStocks", "Ondo", "Backpack", "Securitize"]);
-type SortKey = "spot" | "gap" | "perp" | "venues";
 
 export default function Market({ route }: { route: Route }) {
   const m = useMarket();
@@ -18,127 +18,273 @@ function DataLine() {
   return (
     <small className={"source" + (m.mode === "live" ? "" : " warn")}>
       {m.mode === "live"
-        ? tx(`数据来自 CoinGecko，${sp(ago(m.asOf, en, now))}更新，每小时刷新`, `Data from CoinGecko, updated ${ago(m.asOf, en, now)}, refreshed hourly`)
-        : tx(`实时数据暂时没有接上，下面是 ${stamp(m.asOf, en)} 的数据快照`, `Live data is not connected yet. Showing the snapshot from ${stamp(m.asOf, en)}`)}
+        ? tx(`CoinGecko，${sp(ago(m.asOf, en, now))}更新`, `CoinGecko, updated ${ago(m.asOf, en, now)}`)
+        : tx(`实时数据没接上，下面是 ${sp(stamp(m.asOf, en))}的旧数据`, `Live data isn't connected. Showing old data from ${stamp(m.asOf, en)}`)}
     </small>
   );
 }
 
+const KINDS = [
+  { k: "cex", zh: "交易所", en: "Exchanges" },
+  { k: "dex", zh: "链上", en: "Onchain" },
+  { k: "issuer", zh: "发行方平台", en: "Issuer apps" },
+] as const;
+type Kind = (typeof KINDS)[number]["k"];
+const AMOUNTS = [1000, 10000, 50000];
+const short = (n: number) => `$${n / 1000}K`;
+const pctText = (x: number) => (x > 0 && x < 0.1 ? "<0.1%" : x.toFixed(1) + "%");
+function groupBy(rows: { key: string; vol: number }[]) {
+  const g = new Map<string, number>();
+  for (const r of rows) g.set(r.key, (g.get(r.key) ?? 0) + r.vol);
+  return [...g.entries()].map(([name, vol]) => ({ name, vol })).sort((a, b) => b.vol - a.vol);
+}
+/** "Cost of a wrong pick" for one stock at one hourly amount, by the same rules as the trade page. */
+export function pickCost(m: MarketData, tic: string, amount: number) {
+  return rankQuotes(bucketQuotes(m, tic, amount));
+}
+
 function Overview({ route }: { route: Route }) {
-  const tx = useTx(), en = useContext(Lang), m = useMarket();
-  const sort = (["spot", "gap", "perp", "venues"].includes(route.q.get("sort") || "") ? route.q.get("sort") : "spot") as SortKey;
+  const tx = useTx(), en = useContext(Lang), m = useMarket(), now = useNow();
   const k = m.kpis;
-  // Spot volume split three ways over the same denominator: exchanges, onchain DEXs and issuer apps.
-  const mix = useMemo(() => {
-    const t = { cex: 0, dex: 0, issuer: 0 };
-    for (const s of m.stocks) for (const v of s.venues) t[v.kind] += v.vol;
-    const all = t.cex + t.dex + t.issuer;
-    return all ? { cex: (t.cex / all) * 100, dex: (t.dex / all) * 100, issuer: (t.issuer / all) * 100 } : null;
-  }, [m]);
-  const share = (x: number) => (x > 0 && x < 1 ? "<1" : Math.round(x).toString()) + "%";
-  const rows = useMemo(() => {
-    const val = (s: Stock) => (sort === "gap" ? (s.gap10k?.usd ?? -1) : sort === "perp" ? (s.spot ? s.perp / s.spot : -1) : sort === "venues" ? s.venues.length : s.spot);
-    return [...m.stocks].sort((a, b) => val(b) - val(a));
-  }, [m, sort]);
-  const head = (key: SortKey, z: string, e: string) => (
-    <th className="n">
-      <button className={"sort" + (sort === key ? " on" : "")} aria-pressed={sort === key} onClick={() => (setQuery({ sort: key === "spot" ? undefined : key }), dispatchEvent(new Event("ww:route")))}>
-        {tx(z, e)}
-        {sort === key ? <ChevronDown size={14} /> : null}
-      </button>
-    </th>
-  );
+  const q = route.q;
+  const scope = m.stocks.some((s) => s.tic === q.get("scope")) ? q.get("scope")! : "all";
+  const kind = (KINDS.some((x) => x.k === q.get("cat")) ? q.get("cat") : "dex") as Kind;
+  const chain = kind === "dex" ? q.get("chain") : null;
+  const view = q.get("view") === "cmp" ? "cmp" : "vol";
+  const amount = AMOUNTS.includes(Number(q.get("amount"))) ? Number(q.get("amount")) : 10000;
+  const set = (p: Record<string, string | number | undefined>) => (setQuery(p), dispatchEvent(new Event("ww:route")));
+
+  const inScope = scope === "all" ? m.stocks : m.stocks.filter((s) => s.tic === scope);
+  const venues = inScope.flatMap((s) => s.venues);
+  const total = venues.reduce((a, v) => a + v.vol, 0);
+  const byKind = KINDS.map((x) => ({ ...x, vol: venues.filter((v) => v.kind === x.k).reduce((a, v) => a + v.vol, 0) }));
+  const kindVenues = venues.filter((v) => v.kind === kind);
+  const levelRows = kind === "dex" && !chain
+    ? groupBy(kindVenues.map((v) => ({ key: v.chain || tx("其他链", "Other chains"), vol: v.vol })))
+    : groupBy(kindVenues.filter((v) => !chain || v.chain === chain).map((v) => ({ key: v.venue, vol: v.vol })));
+  const levelTotal = levelRows.reduce((a, r) => a + r.vol, 0);
+  const kindName = (x: Kind) => { const f = KINDS.find((y) => y.k === x)!; return en ? f.en : f.zh; };
+  const level = chain ?? kindName(kind);
+  const cut = levelRows.length > 9 ? 8 : levelRows.length;
+  const shown = levelRows.slice(0, cut), rest = levelRows.slice(cut);
+  const scopeStock = scope === "all" ? null : inScope[0];
+
+  const vol = (s: Stock) => s.venues.reduce((a, v) => a + v.vol, 0);
+  const volRows = [...m.stocks].sort((a, b) => vol(b) - vol(a));
+  const cmpRows = m.stocks
+    .map((s) => ({ s, r: pickCost(m, s.tic, amount) }))
+    .sort((a, b) => (b.r.best && b.r.worst ? b.r.costUsd! : -1) - (a.r.best && a.r.worst ? a.r.costUsd! : -1));
+
   return (
     <main className="market">
-      <h1>{tx("代币化美股全景", "Tokenized US stocks, everywhere")}</h1>
-      <p>{tx("先看整体规模，再挑一只股票，看它在每个交易所和每条链上卖多少。", "Start with the whole market, then pick a stock to see what it sells for on every exchange and chain.")}</p>
-      <DataLine />
+      <h1>{tx("美股代币，都在哪儿成交", "Where stock tokens trade")}</h1>
+      <p className="lede">{tx(`我们跟踪的 ${m.stocks.length} 只热门美股，它们的代币过去 24 小时在哪儿成交、成交了多少。看中哪只，直接去比价。`, `The tokens of the ${m.stocks.length} popular US stocks we track: where they traded in the last 24 hours, and how much. See one you like? Go compare.`)}</p>
 
-      <div className="four-grid kpis">
-        {[
-          [big(k.tokenCap, en), tx("股票和 ETF 代币总市值", "Stock and ETF token market cap"), tx(`CoinGecko 收录的 ${k.tokenCount} 只股票和 ETF，含各自的全部代币版本`, `${k.tokenCount} stocks and ETFs tracked by CoinGecko, all token versions included`)],
-          ...(k.tokenVol
-            ? [[big(k.tokenVol, en), tx("代币化股票 24 小时成交", "Tokenized stock 24h volume"), tx(`成交最多的 ${k.tokenVolCount} 个代币，交易所和链上合计`, `Top ${k.tokenVolCount} tokens, exchanges and onchain`)]]
-            : []),
-          [big(k.coveredVol, en), tx(`本站 ${m.stocks.length} 只股票 24 小时现货成交`, `24h spot volume, our ${m.stocks.length} stocks`), tx("所有交易所和链上合计", "All exchanges and chains")],
-          [mix ? share(mix.cex) : "—", tx("其中在交易所成交", "Of which on exchanges"), mix ? tx(`链上 ${share(mix.dex)}，发行方平台 ${share(mix.issuer)}`, `Onchain ${share(mix.dex)}, issuer apps ${share(mix.issuer)}`) : ""],
-        ].map(([v, l, s]) => (
-          <div className="card" key={l}>
-            <small>{l}</small>
-            <strong className="num">{v}</strong>
-            <small className="source">{s}</small>
-          </div>
-        ))}
-      </div>
-
-      <section className="card table-wrap stock-table">
-        <div className="section-heading">
-          <h3>{tx("逐只对比", "Stock by stock")}</h3>
-          <small className="source">{tx("点一行看这只股票在各处的价格", "Click a row to see its prices everywhere")}</small>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>{tx("股票", "Stock")}</th>
-              {head("spot", "24 小时现货成交", "24h spot volume")}
-              {head("venues", "交易市场", "Markets")}
-              <th className="n">{tx("Solana 发行方", "Solana issuers")}</th>
-              {head("gap", "$1 万到手差值", "Gap per $10K")}
-              {head("perp", "合约成交是现货的", "Perps vs. spot")}
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((s) => (
-              <tr key={s.tic} className="clickable" onClick={() => go("/market", { stock: s.tic })}>
-                <td>
-                  <b>{s.tic}</b>
-                  <small>{en ? s.en : s.cn}</small>
-                </td>
-                <td className="n num">{big(s.spot, en)}</td>
-                <td className="n num">{s.venues.length}</td>
-                <td className="n num">{s.versions.filter((v) => v.iss !== "Securitize").length}</td>
-                <td className="n num">{s.gap10k ? usd(s.gap10k.usd) : "—"}</td>
-                <td className="n num">{s.spot && s.perp ? `${(s.perp / s.spot).toFixed(1)}×` : "—"}</td>
-                <td className="n">
-                  <a
-                    href={"#/market?stock=" + s.tic}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      go("/market", { stock: s.tic });
-                    }}
-                    className="text-link"
-                  >
-                    {tx("看明细", "Details")} <ArrowUpRight size={14} />
-                  </a>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="source">
-          {tx(
-            "“交易市场”：同一交易场所里，每个代币版本、每种计价币各算一个，所以不等于交易所家数。“$1 万到手差值”：同样花 $1 万，在符合本站规则的 Solana 发行方里，到手最多和最少相差的代币数，按参考价折成美元，用整点报价计算。“合约成交是现货的”：各交易所永续合约 24 小时成交额，除以这只股票全部代币的现货成交额。",
-            "“Markets”: each token version and quote currency on a venue counts once, so this is not the number of exchanges. “Gap per $10K”: for the same $10K, the difference in tokens received between the Solana issuers giving the most and the fewest, among those meeting this site's rules, valued at the reference price, from hourly quotes. “Perps vs. spot”: 24h perpetual volume divided by spot volume across all of the stock's tokens.",
-          )}
-        </p>
+      <section className="whole-market" aria-label={tx("整个市场", "The whole market")}>
+        <span className="label">{tx("放眼整个市场", "The whole market")}</span>
+        <p><b className="num">{k.tokenCount.toLocaleString("en-US")}</b>{tx("只美股和 ETF 已上链", "stocks and ETFs onchain")}</p>
+        <p><b className="num">{big(k.tokenCap, en)}</b>{tx("代币总市值", "token market cap")}</p>
+        <p><b className="num">{big(k.tokenVol, en)}</b>{tx(`最活跃的 ${k.tokenVolCount.toLocaleString("en-US")} 个代币，一天成交`, `one day's volume, top ${k.tokenVolCount.toLocaleString("en-US")} tokens`)}</p>
+        <span className="end">
+          <DataLine />
+          <details className="method">
+            <summary>{tx("怎么算的", "How it's counted")}</summary>
+            <p>
+              {tx(
+                `全部数据来自 CoinGecko。“整个市场”是 CoinGecko 收录的全部股票和 ETF 代币；下面的成交只算我们跟踪的 ${m.stocks.length} 只，是过去 24 小时的现货成交，不含合约。同一只股票在某个市场的价格，如果偏离它在所有市场的中间价 5% 以上，这个市场不计入，避免异常报价把数字带偏。成交多只说明交易集中，不代表价格更好，也不代表资金流入。`,
+                `All data comes from CoinGecko. "The whole market" is every stock and ETF token CoinGecko tracks; the volumes below cover only our ${m.stocks.length} stocks: 24-hour spot volume, perpetuals excluded. A market whose price is more than 5% from the stock's median across markets is left out so outliers don't skew the numbers. High volume means trading is concentrated there, not that prices are better or money is flowing in.`,
+              )}
+            </p>
+          </details>
+        </span>
       </section>
 
-      <div className="two-grid">
-        <Leader title={tx("交易所现货榜", "Exchange spot leaderboard")} note={tx(`${m.stocks.length} 只股票，24 小时成交`, `${m.stocks.length} stocks, 24h volume`)} rows={m.cex.map((c) => ({ name: c.name, vol: c.vol, extra: c.spread != null ? tx(`价差 ${c.spread.toFixed(2)}%`, `spread ${c.spread.toFixed(2)}%`) : "" }))} />
-        <Leader title={tx("公链现货榜", "Chain spot leaderboard")} note={tx(`${m.stocks.length} 只股票，链上 DEX，24 小时成交`, `${m.stocks.length} stocks, onchain DEXs, 24h volume`)} rows={m.chains.slice(0, 8).map((c) => ({ name: c.name, vol: c.vol, extra: c.dex.join(", "), hl: c.name === "Solana" }))} />
-      </div>
+      <section className="card dist">
+        <div className="dist-head">
+          <div>
+            <h2>{scopeStock ? tx(`${scopeStock.tic} ${scopeStock.cn}，过去 24 小时`, `${scopeStock.tic} ${scopeStock.en}, last 24 hours`) : tx(`${m.stocks.length} 只股票，过去 24 小时`, `${m.stocks.length} stocks, last 24 hours`)}</h2>
+            <p className="total"><b className="num">{big(total, en)}</b>{tx("一共成交", "traded in total")}</p>
+          </div>
+          <div className="scope">
+            <label htmlFor="scope">{tx("只看", "Show")}</label>
+            <select id="scope" value={scope} onChange={(e) => set({ scope: e.target.value === "all" ? undefined : e.target.value })}>
+              <option value="all">{tx(`全部 ${m.stocks.length} 只`, `All ${m.stocks.length}`)}</option>
+              {m.stocks.map((s) => <option key={s.tic} value={s.tic}>{s.tic} {en ? s.en : s.cn}</option>)}
+            </select>
+            {scope !== "all" && <button className="text-link" onClick={() => set({ scope: undefined })}>{tx(`看全部 ${m.stocks.length} 只`, `Show all ${m.stocks.length}`)}</button>}
+          </div>
+        </div>
+        <div className="stack" role="img" aria-label={byKind.map((x) => `${en ? x.en : x.zh} ${total ? pctText((x.vol / total) * 100) : "0%"}`).join(", ")}>
+          {byKind.map((x) => <i key={x.k} className={"k-" + x.k + (x.k === kind ? " on" : "")} style={{ flexGrow: Math.max(total ? (x.vol / total) * 100 : 0, 0.6) }} />)}
+        </div>
+        <div className="kinds" role="radiogroup" aria-label={tx("成交类别", "Where it traded")}>
+          {byKind.map((x) => (
+            <button key={x.k} role="radio" aria-checked={x.k === kind} onClick={() => set({ cat: x.k === "dex" ? undefined : x.k, chain: undefined })}>
+              <span><i className={"k-" + x.k} />{en ? x.en : x.zh}</span>
+              <b className="num">{big(x.vol, en)} <small>{total ? pctText((x.vol / total) * 100) : "—"}</small></b>
+            </button>
+          ))}
+        </div>
+        <div className="crumbs">
+          <nav aria-label={tx("下钻路径", "Drill-down path")}>
+            {chain ? (
+              <>
+                <button className="text-link" onClick={() => set({ chain: undefined })}>{kindName(kind)}</button>
+                <span aria-hidden="true">/</span>
+                <b>{chain}</b>
+              </>
+            ) : (
+              <b>{kindName(kind)}</b>
+            )}
+          </nav>
+          <small className="source">{tx(`${level}一共 ${big(levelTotal, en)}`, `${level} total ${big(levelTotal, en)}`)}</small>
+        </div>
+        {levelRows.length ? (
+          <div className="table-wrap">
+            <table className="drill">
+              <thead>
+                <tr>
+                  <th>{kind === "dex" && !chain ? tx("公链", "Chain") : tx("交易场所", "Venue")}</th>
+                  <th className="n">{tx("成交额", "Volume")}</th>
+                  <th>{tx(`在${level}里占`, `Share of ${level}`)}</th>
+                  <th className="n">{tx("占全部", "Share of all")}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((r) => {
+                  const sh = levelTotal ? (r.vol / levelTotal) * 100 : 0;
+                  return (
+                    <tr key={r.name}>
+                      <th scope="row">{r.name}</th>
+                      <td className="n num">{big(r.vol, en)}</td>
+                      <td><span className="bar"><i className={"k-" + kind} style={{ width: `${sh}%` }} /></span><span className="num">{pctText(sh)}</span></td>
+                      <td className="n num">{total ? pctText((r.vol / total) * 100) : "—"}</td>
+                      <td className="n">{kind === "dex" && !chain && <button className="ghost small" onClick={() => set({ chain: r.name })}>{tx("展开", "Expand")}</button>}</td>
+                    </tr>
+                  );
+                })}
+                {rest.length > 0 && (
+                  <tr className="rest">
+                    <th scope="row">{tx(`其他 ${rest.length} 个`, `${rest.length} others`)}</th>
+                    <td className="n num">{big(rest.reduce((a, r) => a + r.vol, 0), en)}</td>
+                    <td><span className="num">{pctText((rest.reduce((a, r) => a + r.vol, 0) / (levelTotal || 1)) * 100)}</span></td>
+                    <td className="n num">{pctText((rest.reduce((a, r) => a + r.vol, 0) / (total || 1)) * 100)}</td>
+                    <td />
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="empty-line">{tx("这个范围里没有成交记录。", "No trades recorded here.")}</p>
+        )}
+        <p className="source">{tx("成交多，只说明这里人多，不代表价格更好。", "High volume means lots of trading, not better prices.")}</p>
+      </section>
+
+      <section className="card stocks">
+        <div className="stocks-head">
+          <h2>{tx(`${m.stocks.length} 只股票`, `${m.stocks.length} stocks`)}</h2>
+          <div className="seg" role="tablist" aria-label={tx("列表视图", "List view")}>
+            <button role="tab" aria-selected={view === "vol"} onClick={() => set({ view: undefined })}>{tx("看成交", "Volume")}</button>
+            <button role="tab" aria-selected={view === "cmp"} onClick={() => set({ view: "cmp" })}>{tx("看比价", "Compare")}</button>
+          </div>
+          {view === "cmp" && (
+            <div className="amounts">
+              <span>{tx("同样花", "For the same")}</span>
+              <div className="seg quiet" role="radiogroup" aria-label={tx("金额", "Amount")}>
+                {AMOUNTS.map((n) => <button key={n} role="radio" aria-checked={n === amount} className="num" onClick={() => set({ amount: n === 10000 ? undefined : n })}>{short(n)}</button>)}
+              </div>
+              <small className={"source" + (m.mode === "live" ? "" : " warn")}>{hourlyBasis(m, en, now)}</small>
+            </div>
+          )}
+        </div>
+        {view === "vol" ? (
+          <div className="table-wrap">
+            <table className="stock-list">
+              <thead>
+                <tr>
+                  <th>{tx("股票", "Stock")}</th>
+                  <th className="n">{tx("24 小时成交", "24h volume")}</th>
+                  <th>{tx("成交分布", "Split")}</th>
+                  <th>{tx("成交最多在", "Most traded on")}</th>
+                  <th>{tx("谁发了代币", "Issuers")}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {volRows.map((s) => {
+                  const v = vol(s);
+                  const parts = KINDS.map((x) => s.venues.filter((y) => y.kind === x.k).reduce((a, y) => a + y.vol, 0));
+                  const top = groupBy(s.venues.map((y) => ({ key: y.chain && y.kind === "dex" ? `${y.venue}（${y.chain}）` : y.venue, vol: y.vol })))[0];
+                  return (
+                    <tr key={s.tic} className={s.tic === scope ? "hl" : ""}>
+                      <th scope="row"><span className="stock-cell"><StockMark tic={s.tic} /><span><b className="num">{s.tic}</b><small>{en ? s.en : s.cn}</small></span></span></th>
+                      <td className="n num">{v ? big(v, en) : "—"}</td>
+                      <td>
+                        <span className="mini-stack">{KINDS.map((x, i) => <i key={x.k} className={"k-" + x.k} style={{ flexGrow: v ? (parts[i] / v) * 100 : 0 }} />)}</span>
+                        <small className="num">{v ? parts.map((p) => Math.round((p / v) * 100) + "%").join(" / ") : "—"}</small>
+                      </td>
+                      <td>{top ? <>{top.name} <small className="num">{Math.round((top.vol / (v || 1)) * 100)}%</small></> : "—"}</td>
+                      <td><span className="marks">{s.versions.map((x) => <span key={x.iss} title={x.iss}><IssuerMark issuer={x.iss} size={24} /></span>)}</span></td>
+                      <td className="n">
+                        <span className="row-actions">
+                          <a className="text-link" href={"#/market?stock=" + s.tic} onClick={(e) => (e.preventDefault(), go("/market", { stock: s.tic }))}>{tx("明细", "Details")}</a>
+                          <button className="ghost small" onClick={() => go("/trade", { symbol: s.tic, amount: 10000 })}>{tx("去比价", "Compare")}</button>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <>
+            <div className="table-wrap">
+              <table className="stock-list">
+                <thead>
+                  <tr>
+                    <th>{tx("股票", "Stock")}</th>
+                    <th>{tx("问了几家", "Issuers asked")}</th>
+                    <th className="n">{tx("选错少拿", "Cost of a wrong pick")}</th>
+                    <th>{tx("该去哪家", "Where to go")}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {cmpRows.map(({ s, r }) => {
+                    const quoted = r.rows.length, ok = r.rows.filter((x) => x.eligible).length;
+                    const none = !r.best || !r.worst;
+                    return (
+                      <tr key={s.tic} className={s.tic === scope ? "hl" : ""}>
+                        <th scope="row"><span className="stock-cell"><StockMark tic={s.tic} /><span><b className="num">{s.tic}</b><small>{en ? s.en : s.cn}</small></span></span></th>
+                        <td>{tx(`问了 ${quoted} 家，${ok} 家能比`, `Asked ${quoted}, ${ok} comparable`)}</td>
+                        <td className={"n num" + (none ? " muted" : r.close ? " quiet" : "")}>{none ? tx("没得比", "Nothing to compare") : usd(r.costUsd ?? 0)}</td>
+                        <td>{none ? (r.best ? tx(`只有 ${r.best.issuer} 能比`, `Only ${r.best.issuer} is comparable`) : "—") : r.close ? tx("差不多，选哪家都行", "Close; any is fine") : tx(`去 ${r.best!.issuer}，别选 ${r.worst!.issuer}`, `Go ${r.best!.issuer}, avoid ${r.worst!.issuer}`)}</td>
+                        <td className="n"><button className="ghost small" onClick={() => go("/trade", { symbol: s.tic, amount })}>{tx("去比价", "Compare")}</button></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="source">{tx("“选错少拿”：同样花这笔钱，选到最差的那家，比最划算的那家少拿多少，按参考价折成美元。只有一家能比的排在最后。点“去比价”会重新问一遍实时报价。", "“Cost of a wrong pick”: for the same money, how much less the worst issuer gives than the best, valued at the reference price. Stocks with only one comparable issuer go last. Compare asks for fresh live quotes.")}</p>
+          </>
+        )}
+      </section>
+
       {m.issuers.length > 0 && (
-        <Leader
-          title={tx("发行方榜：谁家的代币在被交易", "Issuer leaderboard: whose tokens are trading")}
-          note={tx(`成交最多的 ${k.tokenVolCount} 个代币，24 小时成交，紫色为 Solana 上发行`, `Top ${k.tokenVolCount} tokens, 24h volume; purple marks issuers on Solana`)}
-          rows={m.issuers.filter((i) => i.name !== "Other").slice(0, 8).map((i) => ({ name: i.name, vol: i.vol, extra: `${i.share.toFixed(0)}%`, hl: SOLANA_ISSUERS.has(i.name) }))}
-        />
+        <details className="card more">
+          <summary>{tx("另看：谁家的代币被交易得最多", "Also: whose tokens trade the most")}</summary>
+          <Leader
+            title=""
+            note={tx(`范围和上面不同：成交最多的 ${k.tokenVolCount.toLocaleString("en-US")} 个股票代币，按发行方合计，24 小时成交`, `A different scope from above: the top ${k.tokenVolCount.toLocaleString("en-US")} stock tokens by volume, grouped by issuer, 24h`)}
+            rows={m.issuers.filter((i) => i.name !== "Other").slice(0, 8).map((i) => ({ name: i.name, vol: i.vol, extra: `${i.share.toFixed(0)}%`, hl: SOLANA_ISSUERS.has(i.name) }))}
+          />
+          <small className="source">{tx("紫色是在 Solana 上发行的。", "Purple marks issuers on Solana.")}</small>
+        </details>
       )}
-      <button className="text-link" onClick={() => go("/agent")}>
-        {tx("这些数据也能通过接口按次调用", "This data is also available through the pay-per-call API")} <ArrowUpRight size={16} />
-      </button>
     </main>
   );
 }
@@ -148,7 +294,7 @@ function Leader({ title, note, rows }: { title: string; note: string; rows: { na
   const max = rows[0]?.vol || 1;
   return (
     <section className="card leader">
-      <h3>{title}</h3>
+      {title && <h3>{title}</h3>}
       <small>{note}</small>
       {rows.map((r, i) => (
         <div className="leader-row" key={r.name}>
@@ -170,7 +316,7 @@ function StockDetail({ stock }: { stock: Stock }) {
   return (
     <main className="market">
       <button className="text-link back" onClick={() => go("/market")}>
-        <ArrowLeft size={16} /> {tx("回到全景", "Back to overview")}
+        <ArrowLeft size={16} /> {tx("回到看板", "Back to the dashboard")}
       </button>
       <h1>
         {stock.tic} <span className="muted">{en ? stock.en : stock.cn}</span>
@@ -181,7 +327,7 @@ function StockDetail({ stock }: { stock: Stock }) {
           [stock.ref ? cash(stock.ref, 2) : "—", tx("参考价", "Reference price"), stock.refSource === "perps" ? tx(`${stock.refVenues.join("、")} 永续合约，按成交量加权`, `${stock.refVenues.join(", ")} perpetuals, volume-weighted`) : tx("CoinGecko 综合价", "CoinGecko composite")],
           [big(stock.spot, en), tx("24 小时现货成交", "24h spot volume"), tx(`${stock.venues.length} 个交易市场`, `${stock.venues.length} markets`)],
           [stock.perp ? big(stock.perp, en) : "—", tx("24 小时合约成交", "24h perp volume"), stock.spot && stock.perp ? tx(`是现货的 ${(stock.perp / stock.spot).toFixed(1)} 倍`, `${(stock.perp / stock.spot).toFixed(1)}× spot`) : ""],
-          [stock.gap10k ? usd(stock.gap10k.usd) : "—", tx("$1 万到手差值", "Gap per $10K"), stock.gap10k ? tx(`${stock.gap10k.best} 最多，${stock.gap10k.worst} 最少，按参考价折算`, `${stock.gap10k.best} most, ${stock.gap10k.worst} fewest, at reference`) : tx("符合规则的发行方不足两家", "Fewer than two issuers meet the rules")],
+          ...(() => { const r = pickCost(m, stock.tic, 10000); return [[r.best && r.worst ? usd(r.costUsd ?? 0) : "—", tx("买 $1 万，选错少拿", "Cost of a wrong pick at $10K"), r.best && r.worst ? (r.close ? tx("差不多，选哪家都行", "Close; any is fine") : tx(`去 ${r.best.issuer}，别选 ${r.worst.issuer}`, `Go ${r.best.issuer}, avoid ${r.worst.issuer}`)) : tx("不到两家能比", "Fewer than two to compare")]]; })(),
         ].map(([v, l, s]) => (
           <div className="card" key={l}>
             <small>{l}</small>
@@ -193,7 +339,7 @@ function StockDetail({ stock }: { stock: Stock }) {
       <div className="market-select">
         <span />
         <button className="primary" onClick={() => go("/trade", { symbol: stock.tic, amount: 10000 })}>
-          {tx(`比一比在 Solana 上买 ${stock.tic}`, `Compare buying ${stock.tic} on Solana`)} <ArrowUpRight size={16} />
+          {tx(`去比价：在 Solana 上买 ${stock.tic}`, `Compare: buy ${stock.tic} on Solana`)} <ArrowUpRight size={16} />
         </button>
       </div>
       <VenueTable stock={stock} />

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import fallback from "../../../demo-data/market-fallback.json";
-import { ago, sp, stamp } from "./core";
+import { sp, stamp } from "./core";
 import { interpolate, type Quote, type MintUnits } from "../../../packages/quotes/src/index";
 
 export type Venue = {
@@ -152,12 +152,19 @@ export function isMarketData(value: unknown): value is MarketData {
   } catch { return false; }
 }
 
+/** "today 12:05" or "Dec 9, 12:05": when the hourly quotes were collected. */
+export function quoteTime(m: MarketData, en: boolean, now = Date.now()) {
+  const t = Date.parse(m.quotesAsOf), d = new Date(t), today = new Date(now);
+  const hhmm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return d.toDateString() === today.toDateString() ? (en ? `today ${hhmm}` : `今天 ${hhmm}`) : stamp(t, en);
+}
 /**
  * Where hourly numbers came from, in one phrase. Three sources exist on the site:
  * live Jupiter quotes (said by SourceLine), the hourly refresh, and the bundled snapshot.
+ * The refresh is scheduled hourly but GitHub may run it late, so only the real time is shown.
  */
 export function hourlyBasis(m: MarketData, en: boolean, now = Date.now()) {
   return m.mode === "live"
-    ? en ? `hourly quotes, ${ago(m.quotesAsOf, en, now)}` : `整点报价，${ago(m.quotesAsOf, en, now)}`
-    : en ? `snapshot from ${stamp(m.quotesAsOf, en)}, not current` : `${sp(stamp(m.quotesAsOf, en))}的数据快照，不是当前行情`;
+    ? en ? `quotes from ${quoteTime(m, en, now)}` : `${sp(quoteTime(m, en, now))}的报价`
+    : en ? `old data from ${stamp(m.quotesAsOf, en)}, not current` : `${sp(stamp(m.quotesAsOf, en))}的旧数据，不是现在的价格`;
 }

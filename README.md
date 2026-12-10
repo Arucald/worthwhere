@@ -27,7 +27,7 @@ gap vs. best      (Q_best − Q_i) × reference price
 ```
 
 - The sell-back request uses the buy response's raw `outAmount`, not a rounded display amount.
-- Issuers are ranked by Q. An issuer is shown but never recommended if it needs a whitelist (Securitize), has no sell-back quote, has a round-trip gap above 1%, has no reference price, or sits more than 3% from it. When the eligible issuers are within 0.3% of the amount, the page says the choice matters little. These are project rules, not a judgement on any issuer.
+- Issuers are ranked by Q. An issuer is shown but never recommended if it needs a whitelist (Securitize), has no sell-back quote, has a round-trip gap above 1%, has no reference price, or sits more than 3% from it. The headline number is the cost of a wrong pick: how many fewer tokens the worst quoted issuer gives than the best eligible one (whitelisted issuers aside), valued at the reference price. Issuers that are not recommended still count here, because a user could still pick them. When that cost is under 0.3% of the amount and every quoted issuer is eligible, the page says any of them is fine. These are project rules, not a judgement on any issuer.
 - The round-trip gap comes from two independent quotes. Nothing executes, so it is not a realised loss, and a negative value is not a profit.
 - The reference price is the volume-weighted price of the stock's perpetuals on CoinGecko, or CoinGecko's composite token price when there are none. It is not an official exchange price or a redemption value.
 - A quote means Jupiter can price the swap. It does not mean a given user's region or account can buy the token, and a token is not the share itself. Each issuer's own terms apply.
@@ -35,7 +35,7 @@ gap vs. best      (Q_best − Q_i) × reference price
 ## What refreshes when
 
 - **Every comparison:** Jupiter quotes, live from the browser. Quotes expire after 30 seconds.
-- **Hourly:** a scheduled GitHub Action runs `scripts/refresh-data.ts`. It reads CoinGecko with the `COINGECKO_API_KEY` repository secret, reads the mint accounts, and quotes $1K / $10K / $50K for every issuer. The result is `data/market.json`. The key never reaches the browser, the build output or the logs.
+- **Hourly, best effort:** a scheduled GitHub Action runs `scripts/refresh-data.ts`. It reads CoinGecko with the `COINGECKO_API_KEY` repository secret, reads the mint accounts, and quotes $1K / $10K / $50K for every issuer. The result is `data/market.json`. GitHub can start scheduled runs late or skip them, so pages always show the real collection time; the workflow can also be run by hand from the Actions tab. The key never reaches the browser, the build output or the logs. The home page example uses these hourly quotes; the trade page always asks Jupiter live.
 - **If the hourly data is missing:** the page uses the snapshot bundled in `demo-data/market-fallback.json`, says so with its date, and turns simulated ordering off.
 - **If the multipliers are older than 24 hours, missing or changed during a quote:** simulated ordering is off for that token and the page says why.
 

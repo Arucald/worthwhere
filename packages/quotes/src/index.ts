@@ -77,8 +77,13 @@ export function classify(q: Quote): { reason: Reason; deviation: number | null }
   return { reason, deviation };
 }
 /**
- * Ranks buy quotes by tokens received. Only eligible quotes are compared.
- * gapUsd: best vs runner-up. spreadUsd: best vs the worst eligible quote (used for "any of them is fine").
+ * Ranks buy quotes by tokens received. Only eligible quotes can be recommended.
+ * gapUsd: best vs runner-up (eligible). spreadUsd: best vs the worst eligible quote.
+ * costUsd: the cost of a wrong pick, best eligible vs the worst quote an ordinary wallet could get
+ *   (every quoted issuer except restricted ones, eligible or not). This is the headline number:
+ *   an issuer that is not recommended is still one a user might pick.
+ * close: costUsd is below LIMITS.closePct of the amount and every issuer an ordinary wallet can use is eligible,
+ *   so "any of them is fine". An issuer that is not recommended rules this out even when it gives more tokens.
  */
 export function rankQuotes(quotes: Quote[]) {
   const base = quotes.map((q) => {
@@ -90,9 +95,10 @@ export function rankQuotes(quotes: Quote[]) {
     .sort((a, b) => b.shares - a.shares);
   const best = eligible[0] ?? null,
     second = eligible[1] ?? null,
-    worst = eligible.at(-1) ?? null;
+    worstEligible = eligible.at(-1) ?? null;
   const value = (tokens: number) => tokens * (best?.reference ?? best?.price ?? 0);
-  for (const q of eligible) q.lossUsd = best ? value(best.shares - q.shares) : null;
+  const open = base.filter((q) => q.reason !== "whitelist" && Number.isFinite(q.shares) && q.shares > 0);
+  for (const q of open) q.lossUsd = best ? Math.max(0, value(best.shares - q.shares)) : null;
   const rows: Ranked[] = [
     ...eligible,
     ...base
@@ -100,19 +106,21 @@ export function rankQuotes(quotes: Quote[]) {
       .sort((a, b) => b.shares - a.shares),
     ...base.filter((q) => q.reason === "whitelist"),
   ];
+  const others = open.filter((q) => q !== best);
+  const worst = best && others.length ? others.reduce((a, b) => (b.shares < a.shares ? b : a)) : null;
   const gapUsd = best && second ? value(best.shares - second.shares) : null;
   const spreadUsd =
-    best && worst && worst !== best ? value(best.shares - worst.shares) : null;
+    best && worstEligible && worstEligible !== best ? value(best.shares - worstEligible.shares) : null;
+  const costUsd = best && worst ? Math.max(0, value(best.shares - worst.shares)) : null;
   return {
     rows,
     best,
     second,
+    worst,
     gapUsd,
     spreadUsd,
-    close:
-      spreadUsd !== null &&
-      !!best &&
-      spreadUsd < (best.amount * LIMITS.closePct) / 100,
+    costUsd,
+    close: costUsd !== null && !!best && open.every((q) => q.eligible) && costUsd < (best.amount * LIMITS.closePct) / 100,
   };
 }
 /** Price at an order size from three hourly buckets ($1K, $10K, $50K), log-interpolated. Outside the range there is no estimate. */
