@@ -108,14 +108,14 @@ export default function Portfolio() {
                         <th scope="row">
                           <span className="holding-name">
                             <StockMark tic={h.symbol} size={28} />
-                            <span><b>{h.symbol}</b> {en ? s.en : s.cn}<small><IssuerMark issuer={h.issuer} size={16} /> {h.issuer}，{ago(h.at, en, now)}{tx("买入", " bought")}</small></span>
+                            <span><span><b>{h.symbol}</b> {en ? s.en : s.cn}</span><small><IssuerMark issuer={h.issuer} size={16} /> {h.issuer}，{ago(h.at, en, now)}{tx("买入", " bought")}</small></span>
                           </span>
                         </th>
                         <td className="n num">{tokens(h.tokens)}</td>
                         <td className="n num">{cash(h.cost, 2)}</td>
                         <td className="n num">{!v || v.k === "loading" ? tx("询价中", "Quoting") : v.k === "ok" ? cash(v.usd, 2) : <small className="warn">{failText(v.why, tx)}</small>}</td>
-                        <td className={"n num " + (diff == null ? "" : diff >= 0 ? "up" : "down")}>{diff == null ? "—" : `${diff >= 0 ? "+" : "−"}${cash(Math.abs(diff), 2)}（${((diff / h.cost) * 100).toFixed(2)}%）`}</td>
-                        <td>{h.edgeUsd && h.edgeUsd >= 0.005 ? tx(`比 ${h.worstIssuer ?? "最差的一家"} 多 ${usd(h.edgeUsd)}`, `${usd(h.edgeUsd)} more than ${h.worstIssuer ?? "the worst"}`) : tx("几家差不多", "All close")}</td>
+                        <td className={"n num " + (diff == null ? "" : diff >= 0 ? "up" : "down")}>{diff == null ? "—" : `${diff >= 0 ? "+" : "−"}${cash(Math.abs(diff), 2)}${tx("（", " (")}${diff >= 0 ? "+" : "−"}${Math.abs((diff / h.cost) * 100).toFixed(2)}%${tx("）", ")")}`}</td>
+                        <td>{h.edgeUsd == null ? "—" : h.edgeUsd >= 0.005 ? tx(`比 ${h.worstIssuer ?? "最差的一家"} 多 ${usd(h.edgeUsd)}`, `${usd(h.edgeUsd)} more than ${h.worstIssuer ?? "the worst"}`) : tx("几家差不多", "All close")}</td>
                         <td><button className="small" onClick={() => go("/trade", { side: "sell", symbol: h.symbol })}>{tx("卖出", "Sell")}</button></td>
                       </tr>
                     );
