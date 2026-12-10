@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ExternalLink, RotateCw } from "lucide-react";
-import { colors, LIMITS, unitScale, assertUnitsTradable, unitsTransition, type Ranked, type BuyQuote, type MintUnits } from "../../../packages/quotes/src/index";
+import { colors, LIMITS, RESTRICTED, unitScale, assertUnitsTradable, unitsTransition, type Ranked, type BuyQuote, type MintUnits } from "../../../packages/quotes/src/index";
 import { Lang, sp, useTx, cash, usd, tokens, pct, ago, stamp, useNow, go, setQuery, IssuerName, IssuerMark, type Route } from "./core";
 import { useMarket, findStock, hourlyBasis } from "./marketData";
 import {
@@ -175,6 +175,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
     setAuto(true);
     setNonce((n) => n + 1);
   }, [stale]);
+  const asked = findStock(m, symbol).versions.filter((x) => !RESTRICTED.has(x.iss)).length;
   const manual = () => { autoCount.current = 0; setAuto(false); setNonce((n) => n + 1); };
   return (
     <>
@@ -235,7 +236,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               <p className="lead">{tx(`用 ${cash(typed)} 买${name}`, `Putting ${cash(typed)} into ${name}`)}</p>
               <h2 className="result-wait">
                 {run
-                  ? tx(`正在问 ${run.issuers.filter((x) => x.state !== "failed" || x.why !== "restricted").length} 家发行方，已回 ${run.issuers.filter((x) => x.state === "ok").length} 家`, `Asking ${run.issuers.filter((x) => x.state !== "failed" || x.why !== "restricted").length} issuers, ${run.issuers.filter((x) => x.state === "ok").length} answered`)
+                  ? tx(`正在问 ${asked} 家发行方，已回 ${run.issuers.filter((x) => x.state === "ok").length} 家`, `Asking ${asked} issuers, ${run.issuers.filter((x) => x.state === "ok").length} answered`)
                   : tx("正在询价…", "Getting quotes…")}
               </h2>
               <Checklist symbol={symbol} res={null} shown={1} />
@@ -259,7 +260,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                   </div>
                   <p className="result-main">
                     {chosen === best
-                      ? ranked?.second
+                      ? ranked?.second && !ranked.close
                         ? tx(`预计到手 ${tokens(chosen.shares)} 枚，比第二名多拿 ${usd(ranked.gapUsd ?? 0)}`, `Expect ${tokens(chosen.shares)} tokens, ${usd(ranked.gapUsd ?? 0)} more than the runner-up`)
                         : tx(`预计到手 ${tokens(chosen.shares)} 枚`, `Expect ${tokens(chosen.shares)} tokens`)
                       : tx(`预计到手 ${tokens(chosen.shares)} 枚，比 ${best?.issuer} 少拿 ${usd(vsBest)}`, `Expect ${tokens(chosen.shares)} tokens, ${usd(vsBest)} less than ${best?.issuer}`)}

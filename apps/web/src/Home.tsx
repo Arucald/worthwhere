@@ -74,16 +74,18 @@ export default function Home() {
                   </button>
                 ))}
               </div>
+            </div>
+            <div className="checker-amount">
               <label className={"amount-field" + (typed === null ? " invalid" : "")}>
                 <span className="sr-only">{tx("金额（USDC）", "Amount (USDC)")}</span>
                 <span aria-hidden="true">$</span>
                 <input inputMode="decimal" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} aria-invalid={typed === null} />
               </label>
-            </div>
             <div className="chips quiet" aria-label={tx("常用金额", "Common amounts")}>
               {PRESETS.map((n) => (
                 <button key={n} aria-pressed={typed === n} onClick={() => setText(String(n))}>{short(n)}</button>
               ))}
+            </div>
             </div>
             <p className="checker-head">
               {typed === null
@@ -318,7 +320,7 @@ function Size({ symbol }: { symbol: string }) {
         {top && top.c >= 100 && (
           <p className="size-top">
             {tx(
-              `这一轮差得最多的是${en ? top.s.en : top.s.cn}：买 $5 万，选错一家少拿 ${usd(top.c)}。`,
+              `这一轮差得最多的是 ${top.s.cn}：买 $5 万，选错一家少拿 ${usd(top.c)}。`,
               `The widest gap this round is ${top.s.en}: on $50K, a wrong pick gets you ${usd(top.c)} less.`,
             )}
           </p>

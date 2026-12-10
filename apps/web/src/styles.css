@@ -1903,3 +1903,8 @@ tbody th[scope="row"] { font-size: 15px; color: var(--text); padding: 16px 12px;
 @media (prefers-reduced-motion: reduce) {
   .spin, .check:not(.wait) .check-body, .result-name.pop { animation: none; }
 }
+.checker-amount { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.checker-amount .chips.quiet { margin: 0; }
+.order-card .chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.order-card .chips button { padding: 8px 4px; min-width: 0; font-size: 14px; }
+@media (max-width: 900px) { .checker-amount .amount-field { flex: 1 1 140px; } }
