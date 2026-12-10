@@ -19,6 +19,7 @@ import {
   type Holding,
 } from "./live";
 import { verdict, rowTag, reasonText, SourceLine, failText } from "./verdicts";
+import { Checklist, useReveal } from "./checks";
 import { VenueTable } from "./Market";
 
 const jupiterLink = (mint: string) => `https://jup.ag/swap/USDC-${mint}`;
@@ -107,9 +108,19 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
     }, 500);
     return () => clearTimeout(id);
   }, [text]);
+  const [auto, setAuto] = useState(false);
+  const autoCount = useRef(0);
   const live = useQuotes(m, symbol, amount, nonce);
-  const run = override && live && override.symbol === live.symbol && override.amount === live.amount && override.at >= live.at ? override : live;
+  const fresh = override && live && override.symbol === live.symbol && override.amount === live.amount && override.at >= live.at ? override : live;
+  // While an automatic refresh is under way, keep showing the last answer instead of flashing back to "asking".
+  const prev = useRef<QuoteRun | null>(null);
+  if (fresh?.status === "done") prev.current = fresh;
+  const refreshing = auto && fresh?.status === "loading";
+  const run = refreshing && prev.current && prev.current.symbol === fresh!.symbol && prev.current.amount === fresh!.amount ? prev.current : fresh;
+  useEffect(() => { if (fresh?.status !== "loading") setAuto(false); }, [fresh?.status]);
   useEffect(() => setOverride(null), [symbol, amount, nonce]);
+  useEffect(() => { autoCount.current = 0; }, [symbol, amount]);
+  const shown = useReveal(run?.id, !!run && run.status !== "loading", 1, auto);
   const latestRunId = useRef<string | undefined>(undefined);
   latestRunId.current = run?.id;
   const ranked = run?.ranked;
@@ -157,6 +168,14 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
   const vsBest = chosen && best && chosen !== best ? (best.shares - chosen.shares) * (best.reference ?? best.price) : 0;
   const avoid = ranked && !ranked.close && ranked.worst && ranked.worst !== chosen ? ranked.worst : null;
   const quotedAgo = run && run.status === "done" && run.source === "live" ? Math.max(0, Math.round((now - run.at) / 1000)) : null;
+  // Refresh an expired live quote by itself, a few times, while the page is open and nothing was bought.
+  useEffect(() => {
+    if (!stale || unitsOff || receipt || changed || run?.source !== "live" || refreshing || document.hidden || autoCount.current >= 6) return;
+    autoCount.current += 1;
+    setAuto(true);
+    setNonce((n) => n + 1);
+  }, [stale]);
+  const manual = () => { autoCount.current = 0; setAuto(false); setNonce((n) => n + 1); };
   return (
     <>
       <aside>
@@ -183,13 +202,13 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
             {typed === null ? tx(`填 ${cash(MIN_AMOUNT)} 到 ${cash(MAX_AMOUNT)} 之间的金额`, `Enter ${cash(MIN_AMOUNT)} to ${cash(MAX_AMOUNT)}`) : " "}
           </small>
           <div className="chips">
-            {[1000, 10000, 50000].map((n) => (
+            {[100, 1000, 10000, 50000].map((n) => (
               <button key={n} aria-pressed={typed === n} onClick={() => (setText(String(n)), setReceipt(null))}>
-                {`$${n / 1000}K`}
+                {n >= 1000 ? `$${n / 1000}K` : `$${n}`}
               </button>
             ))}
           </div>
-          <button className="full" disabled={!amount || run?.status === "loading"} onClick={() => (setNonce((n) => n + 1), setReceipt(null))}>
+          <button className="full" disabled={!amount || run?.status === "loading" || refreshing} onClick={() => (manual(), setReceipt(null))}>
             <RotateCw size={16} />
             {tx("重新询价", "Ask again")}
           </button>
@@ -205,7 +224,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               <h2>{tx(`已模拟买入 ${tokens(receipt.tokens)} 枚 ${receipt.symbol}（${receipt.issuer}）`, `Simulated buy: ${tokens(receipt.tokens)} ${receipt.symbol} from ${receipt.issuer}`)}</h2>
               <p>{tx(`记作花了 ${cash(receipt.amount)}。没有花真钱，也没有上链，可以去“卖出”里试着卖掉。`, `Recorded as ${cash(receipt.amount)} spent. No real money and nothing onchain; try selling it under Sell.`)}</p>
               <div className="actions">
-                <button onClick={() => (setReceipt(null), setNonce((n) => n + 1))}>{tx("再比一笔", "Compare another")}</button>
+                <button onClick={() => (setReceipt(null), manual())}>{tx("再比一笔", "Compare another")}</button>
                 <button onClick={() => (setQuery({ side: "sell" }), dispatchEvent(new Event("ww:route")))}>{tx("去卖出", "Go to sell")}</button>
               </div>
             </>
@@ -213,21 +232,31 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
             <h2 className="result-wait">{tx("先填一个金额，再比价", "Enter an amount to compare")}</h2>
           ) : !run || run.status === "loading" ? (
             <>
-              <p className="lead">{tx(`买 ${cash(typed)} ${name}，正在问 ${run?.issuers.length ?? ""} 家`, `Buying ${cash(typed)} of ${name}, asking ${run?.issuers.length ?? ""} issuers`)}</p>
-              <h2 className="result-wait">{tx("正在询价…", "Getting quotes…")}</h2>
+              <p className="lead">{tx(`用 ${cash(typed)} 买${name}`, `Putting ${cash(typed)} into ${name}`)}</p>
+              <h2 className="result-wait">
+                {run
+                  ? tx(`正在问 ${run.issuers.filter((x) => x.state !== "failed" || x.why !== "restricted").length} 家发行方，已回 ${run.issuers.filter((x) => x.state === "ok").length} 家`, `Asking ${run.issuers.filter((x) => x.state !== "failed" || x.why !== "restricted").length} issuers, ${run.issuers.filter((x) => x.state === "ok").length} answered`)
+                  : tx("正在询价…", "Getting quotes…")}
+              </h2>
+              <Checklist symbol={symbol} res={null} shown={1} />
             </>
           ) : run.status === "failed" ? (
             <>
               <h2 className="result-wait">{run.cause ? failText(run.cause, tx) : tx("这次一家都没回话", "No issuer answered this time")}</h2>
               <p>{tx("你的金额和股票都还在，可以直接再问一次。", "Your stock and amount are kept; ask again.")}</p>
-              <button className="primary" onClick={() => setNonce((n) => n + 1)}>{tx("重新询价", "Ask again")}</button>
+              <button className="primary" onClick={manual}>{tx("重新询价", "Ask again")}</button>
             </>
           ) : (
             <>
-              <p className="lead">{chosen && chosen !== best ? tx(`买 ${cash(run.amount)} ${name}，你选了`, `Buying ${cash(run.amount)} of ${name}, you picked`) : tx(`买 ${cash(run.amount)} ${name}，最划算的是`, `Buying ${cash(run.amount)} of ${name}, the best deal is`)}</p>
+              <p className="lead">{chosen && chosen !== best ? tx(`用 ${cash(run.amount)} 买${name}，你选了`, `Putting ${cash(run.amount)} into ${name}, you picked`) : tx(`用 ${cash(run.amount)} 买${name}，最值的是`, `Putting ${cash(run.amount)} into ${name}, the best deal is`)}</p>
               {chosen ? (
                 <>
-                  <div className="result-name"><IssuerMark issuer={chosen.issuer} size={44} /><h2>{chosen.issuer}</h2></div>
+                  <div className={"result-name" + (shown >= 2 ? " pop" : " hold")}>
+                    <IssuerMark issuer={chosen.issuer} size={44} />
+                    <h2>{chosen.issuer}</h2>
+                    {chosen === best && ranked && !ranked.close && (ranked.costUsd ?? 0) >= 0.005 && <span className="win-badge num">{tx(`比选错多拿 ${usd(ranked.costUsd ?? 0)}`, `${usd(ranked.costUsd ?? 0)} more than a wrong pick`)}</span>}
+                    {chosen === best && ranked?.close && <span className="win-badge calm">{tx("几家差不多", "All close")}</span>}
+                  </div>
                   <p className="result-main">
                     {chosen === best
                       ? ranked?.second
@@ -235,18 +264,14 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                         : tx(`预计到手 ${tokens(chosen.shares)} 枚`, `Expect ${tokens(chosen.shares)} tokens`)
                       : tx(`预计到手 ${tokens(chosen.shares)} 枚，比 ${best?.issuer} 少拿 ${usd(vsBest)}`, `Expect ${tokens(chosen.shares)} tokens, ${usd(vsBest)} less than ${best?.issuer}`)}
                   </p>
-                  <ul className="result-why">
-                    {chosenRouter && <li>{chosenRouter === "jupiterz" ? tx("做市商直接报价，成交价锁定，没有滑点", "A market maker quotes directly; the price is locked") : tx("链上池子成交，报价已经算上这个金额的滑点", "Fills from onchain pools; the quote already includes slippage for this amount")}</li>}
-                    {chosen.deviation != null && <li>{chosen.deviation >= 0 ? tx(`比参考价贵 ${chosen.deviation.toFixed(2)}%，在正常范围内`, `${chosen.deviation.toFixed(2)}% above reference, within the normal range`) : tx(`比参考价便宜 ${Math.abs(chosen.deviation).toFixed(2)}%`, `${Math.abs(chosen.deviation).toFixed(2)}% below reference`)}</li>}
-                    {ranked?.close && <li>{v?.head}</li>}
-                    {avoid && (avoid.lossUsd ?? 0) >= 0.005 && (
-                      <li className="warn">
-                        {avoid.reason === "exit-loss"
-                          ? tx(`别选 ${avoid.issuer}：少拿 ${usd(avoid.lossUsd ?? 0)}，卖回去还要亏 ${avoid.roundTripPct!.toFixed(2)}%`, `Avoid ${avoid.issuer}: ${usd(avoid.lossUsd ?? 0)} less, and selling back loses ${avoid.roundTripPct!.toFixed(2)}%`)
-                          : tx(`别选 ${avoid.issuer}：少拿 ${usd(avoid.lossUsd ?? 0)}`, `Avoid ${avoid.issuer}: ${usd(avoid.lossUsd ?? 0)} less`)}
-                      </li>
-                    )}
-                  </ul>
+                  <Checklist symbol={symbol} res={ranked ?? null} chosen={chosen} shown={shown} />
+                  {avoid && !ranked?.close && (avoid.lossUsd ?? 0) >= 0.005 && shown >= 4 && (
+                    <p className="avoid">
+                      {avoid.reason === "exit-loss"
+                        ? tx(`别选 ${avoid.issuer}：少拿 ${usd(avoid.lossUsd ?? 0)}，卖回去还要亏 ${avoid.roundTripPct!.toFixed(2)}%。`, `Avoid ${avoid.issuer}: ${usd(avoid.lossUsd ?? 0)} less, and selling back loses ${avoid.roundTripPct!.toFixed(2)}%.`)
+                        : tx(`别选 ${avoid.issuer}：少拿 ${usd(avoid.lossUsd ?? 0)}。`, `Avoid ${avoid.issuer}: ${usd(avoid.lossUsd ?? 0)} less.`)}
+                    </p>
+                  )}
                 </>
               ) : (
                 <>
@@ -255,15 +280,17 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                 </>
               )}
               <div className="result-act">
-                {blocked && stale && !changed ? (
-                  <button className="primary" onClick={() => setNonce((n) => n + 1)}>{blocked}</button>
+                {refreshing ? (
+                  <button className="primary" disabled>{tx("报价过期了，正在自动刷新…", "Quote expired, refreshing…")}</button>
+                ) : blocked && stale && !changed ? (
+                  <button className="primary" onClick={manual}>{blocked}</button>
                 ) : (
                   <button className="primary" disabled={!canOrder} onClick={confirm}>
                     {canOrder && chosen ? tx(`模拟买入 ${tokens(chosen.shares)} 枚`, `Simulated buy: ${tokens(chosen.shares)} tokens`) : blocked}
                   </button>
                 )}
                 <p className="source">
-                  {quotedAgo !== null && <>{tx(`报价 ${quotedAgo} 秒前，30 秒后要重新问一遍`, `Quoted ${quotedAgo}s ago; quotes expire after 30 seconds`)}<br /></>}
+                  {quotedAgo !== null && <>{tx(`报价 ${quotedAgo} 秒前，30 秒一过会自动刷新`, `Quoted ${quotedAgo}s ago; refreshes by itself after 30 seconds`)}<br /></>}
                   {tx("不连钱包，不花真钱。", "No wallet, no real money. ")}
                   {chosen && <a className="text-link inline" href={jupiterLink(chosen.mint)} target="_blank" rel="noreferrer">{tx("想真买，去 Jupiter 自己下单", "To buy for real, trade on Jupiter yourself")}</a>}
                 </p>

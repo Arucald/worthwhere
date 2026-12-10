@@ -1,17 +1,25 @@
-import React, { lazy, Suspense, useContext, useMemo, useState } from "react";
+import React, { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { ArrowLeftRight, ShieldCheck, Wallet } from "lucide-react";
-import { rankQuotes } from "../../../packages/quotes/src/index";
+import { rankQuotes, RESTRICTED } from "../../../packages/quotes/src/index";
 import { Lang, useTx, cash, usd, big, tokens, useNow, go, IssuerMark, StockMark } from "./core";
 import { useMarket, findStock, bucketQuotes, quoteTime, type MarketData } from "./marketData";
-import { verdict, rowTag, reasonText } from "./verdicts";
+import { SourceLine } from "./verdicts";
+import { useQuotes, MIN_AMOUNT, MAX_AMOUNT } from "./live";
+import { Checklist, useReveal } from "./checks";
+import { useLookalikes } from "./lookalikes";
 
 const Prism = lazy(() => import("./Prism"));
 /** Stocks in the hero example. Each one is shown only when the hourly data has it. */
 const HERO_STOCKS = ["AAPL", "GOOGL", "AMZN", "NVDA"];
 const AMOUNTS = [1000, 10000, 50000];
-/** The stock used to explain "one stock, several prices" and the three cards. */
+const PRESETS = [100, 1000, 10000, 50000];
+function parseAmount(t: string) {
+  const n = Number(t.replace(/[$,\s]/g, ""));
+  return Number.isFinite(n) && n >= MIN_AMOUNT && n <= MAX_AMOUNT ? Math.round(n * 100) / 100 : null;
+}
+/** The stock the agent sample uses. */
 const CASE = "AAPL";
-const short = (n: number) => `$${n / 1000}K`;
+const short = (n: number) => (n >= 1000 ? `$${n / 1000}K` : `$${n}`);
 
 /** Ranked hourly quotes for one stock at one of the three amounts. Real Jupiter quotes from the refresh, not live. */
 function hourly(m: MarketData, tic: string, amount: number) {
@@ -29,29 +37,35 @@ export default function Home() {
   const tx = useTx(), en = useContext(Lang), m = useMarket();
   const stocks = HERO_STOCKS.filter((t) => m.stocks.some((s) => s.tic === t));
   const [symbol, setSymbol] = useState(stocks[0] ?? m.stocks[0].tic);
-  const [amount, setAmount] = useState(50000);
+  const [text, setText] = useState("1000");
+  const typed = parseAmount(text);
+  const [amount, setAmount] = useState<number | null>(1000);
+  useEffect(() => {
+    const id = setTimeout(() => setAmount(typed), 450);
+    return () => clearTimeout(id);
+  }, [text]);
   const s = findStock(m, symbol);
-  const res = useMemo(() => hourly(m, symbol, amount), [m, symbol, amount]);
-  const v = verdict(res, tx);
-  const time = useTimeLabel();
+  const run = useQuotes(m, symbol, amount, 0);
+  const res = run && run.status !== "loading" ? run.ranked : null;
+  const shown = useReveal(run?.id, !!run && run.status !== "loading");
   const name = en ? s.en : s.cn;
   return (
     <main className="home">
       <section className="home-hero">
         <div className="home-hero-copy">
           <h1>
-            {tx("链上美股，", "Onchain stocks.")}
+            {tx("链上买美股，", "Buying US stocks onchain?")}
             <br />
-            {tx("比比看再交易。", "Compare, then trade.")}
+            {tx("先问哪里值得买。", "Ask Worthwhere first.")}
           </h1>
           <p className="intro">
             {tx(
-              "同一只美股，Solana 上有好几家发的代币。买得少，差几毛钱；买得多，可能差上千美元。下单前，我们替你把每一家都问一遍。",
-              "The same US stock comes as tokens from several issuers on Solana. On a small order the gap is pennies; on a big one it can be over a thousand dollars. Before you trade, we ask every one of them for you.",
+              "苹果、英伟达、标普 500，现在用 USDC 就能在链上买到，几十美元也能买，美股休市也照样成交。麻烦的是，同一只股票有好几家机构在发，还混着不少借名字的冒牌币。下单之前，我们帮你认准正版、挑出最值的那家。",
+              "Apple, Nvidia, the S&P 500: you can now buy them onchain with USDC, in small amounts, even when Wall Street is closed. The catch is that several firms issue the same stock, and lookalike coins borrow the name. Before you buy, we find the real ones and the best deal.",
             )}
           </p>
-          <div className="example card">
-            <div className="example-controls">
+          <div className="checker card">
+            <div className="checker-ask">
               <div className="seg" role="radiogroup" aria-label={tx("股票", "Stock")}>
                 {stocks.map((t) => (
                   <button key={t} role="radio" aria-checked={t === symbol} onClick={() => setSymbol(t)}>
@@ -60,60 +74,42 @@ export default function Home() {
                   </button>
                 ))}
               </div>
-              <div className="seg quiet" role="radiogroup" aria-label={tx("金额", "Amount")}>
-                {AMOUNTS.map((n) => (
-                  <button key={n} role="radio" aria-checked={n === amount} className="num" onClick={() => setAmount(n)}>
-                    {short(n)}
-                  </button>
-                ))}
-              </div>
+              <label className={"amount-field" + (typed === null ? " invalid" : "")}>
+                <span className="sr-only">{tx("金额（USDC）", "Amount (USDC)")}</span>
+                <span aria-hidden="true">$</span>
+                <input inputMode="decimal" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} aria-invalid={typed === null} />
+              </label>
             </div>
-            <p className="example-head">{tx(`买 ${cash(amount)} ${name}，每家给你`, `Buy ${cash(amount)} of ${name} and each issuer gives you`)}</p>
-            {res.rows.length ? (
-              <ul className="example-rows" aria-live="polite">
-                {res.rows.map((r) => {
-                  const wl = r.reason === "whitelist";
-                  const warn = !wl && !res.close && (!r.eligible || r === res.worst) && r !== res.best;
-                  const note = wl ? "" : r.eligible ? "" : reasonText(r, tx);
-                  return (
-                    <li key={r.issuer} className={(r === res.best ? "best " : "") + (wl ? "off" : "")}>
-                      <IssuerMark issuer={r.issuer} size={30} />
-                      <span className="who">
-                        {r.issuer}
-                        {note && <small>{note}</small>}
-                      </span>
-                      <b className="num">{tokens(r.shares)} {tx("枚", "tokens")}</b>
-                      <span className={"tag" + (warn ? " warn" : "")}>{wl ? tx("要开户才能买", "Needs an account") : rowTag(r, res, tx)}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="example-empty">{tx("这个金额还没有报价，换一个金额看看。", "No quotes at this amount yet. Try another one.")}</p>
-            )}
-            {res.rows.length > 0 && (
-              <div className="example-verdict">
-                <p>{v.head}</p>
-                {v.sub && <small>{v.sub}</small>}
-              </div>
-            )}
-            <small className={"source" + (m.mode === "live" ? "" : " warn")}>{time}</small>
-          </div>
-          <div className="actions">
-            <button className="primary" onClick={() => go("/trade", { symbol, amount })}>{tx("去比价", "Compare now")}</button>
-            <button onClick={() => go("/agent")}>{tx("接入 AI Agent", "For AI agents")}</button>
+            <div className="chips quiet" aria-label={tx("常用金额", "Common amounts")}>
+              {PRESETS.map((n) => (
+                <button key={n} aria-pressed={typed === n} onClick={() => setText(String(n))}>{short(n)}</button>
+              ))}
+            </div>
+            <p className="checker-head">
+              {typed === null
+                ? tx(`填 ${cash(MIN_AMOUNT)} 到 ${cash(MAX_AMOUNT)} 之间的金额`, `Enter ${cash(MIN_AMOUNT)} to ${cash(MAX_AMOUNT)}`)
+                : tx(`用 ${cash(typed)} 买${name}，先看这四件事`, `Before you put ${cash(typed)} into ${name}, check four things`)}
+            </p>
+            {typed !== null && <Checklist symbol={symbol} res={res} shown={shown} />}
+            <div className="checker-foot">
+              <button className="primary" disabled={typed === null} onClick={() => go("/trade", { symbol, amount: typed ?? undefined })}>
+                {tx("按这个方案模拟买入", "Try this as a simulated buy")}
+              </button>
+              <SourceLine run={run} />
+            </div>
           </div>
         </div>
         <div className="hero-art">
           <Suspense fallback={<div className="prism" />}>
-            <Prism rows={res.rows.filter((r) => r.reason !== "whitelist")} completed english={en} cycle={amount + symbol.charCodeAt(0)} />
+            <Prism rows={(res?.rows ?? []).filter((r) => r.reason !== "whitelist")} completed={!!res} english={en} cycle={(amount ?? 0) + symbol.charCodeAt(0)} />
           </Suspense>
         </div>
       </section>
 
       <Onchain />
-      <Versions />
-      <ThreeThings />
+      <Lookalikes symbol={symbol} />
+      <Issuers />
+      <Size symbol={symbol} />
 
       <section className="home-trust">
         <p><Wallet size={20} aria-hidden="true" />{tx("不连你的钱包，不碰你的钱", "We never touch your wallet or money")}</p>
@@ -124,7 +120,7 @@ export default function Home() {
       <section className="card agent-banner split">
         <div>
           <h2>{tx("下一位买家，可能是 AI", "The next buyer may be an AI")}</h2>
-          <p>{tx("这套比价也能给 AI Agent 用：问一句买什么、买多少，拿回该去哪家买。", "AI agents can use the same comparison: ask what and how much, get back where to buy.")}</p>
+          <p>{tx("这套核对也能给 AI Agent 用：问一句买什么、买多少，拿回该买哪个合约、去哪家买。", "AI agents can run the same checks: ask what and how much, get back which contract to buy and where.")}</p>
           <button className="primary" onClick={() => go("/agent")}>{tx("看接口设计", "See the API design")}</button>
         </div>
         <AgentSample />
@@ -167,100 +163,179 @@ function Onchain() {
   );
 }
 
-function Versions() {
+function Lookalikes({ symbol }: { symbol: string }) {
   const tx = useTx(), en = useContext(Lang), m = useMarket();
-  const s = findStock(m, CASE);
-  const time = useTimeLabel();
-  const res = hourly(m, CASE, 50000);
-  const rows = res.rows.filter((r) => r.reason !== "whitelist");
-  if (!s.ref || rows.length < 2) return null;
-  const devs = rows.map((r) => (r.price / s.ref! - 1) * 100);
-  const hi = Math.max(...devs);
-  const sym = (iss: string) => s.versions.find((v) => v.iss === iss)?.sym ?? "";
+  const s = findStock(m, symbol);
+  const look = useLookalikes(s.tic, s.versions.map((v) => v.mint));
   const name = en ? s.en : s.cn;
-  const list = rows.map((r) => r.issuer).join(tx("、", ", "));
+  const open = s.versions.filter((v) => !RESTRICTED.has(v.iss));
+  const fakes = look?.items.filter((x) => !x.official) ?? [];
+  const short = (id: string) => `${id.slice(0, 4)}…${id.slice(-4)}`;
   return (
-    <section className="home-section versions">
-      <div>
-        <h2>{tx("一只股票，好几个价格", "One stock, several prices")}</h2>
+    <section className="home-section look">
+      <div className="look-copy">
+        <h2>{tx("同一个代码，真的假的混在一起", "Same ticker, real and fake mixed together")}</h2>
         <p>
           {tx(
-            `同一只${name}，${list} 各发了一种代币。它们在不同的池子里交易，价格各走各的。最贵的那家，比参考价高出 ${hi.toFixed(1)}%。`,
-            `${name} comes as tokens from ${list}. Each trades in its own pools at its own price. The priciest is ${hi.toFixed(1)}% above reference.`,
+            `链上发币没有门槛，谁都能把自己的币叫作 ${s.tic}。${name}真正由机构发行、背后有股票托管的，只有右边这 ${open.length} 个；其余同名的跟${name}毫无关系，有的还自称“官方”。`,
+            `Anyone can issue a coin and call it ${s.tic}. Only the ${open.length} on the right are issued by firms that hold the real ${name} stock; the other namesakes have nothing to do with it, and some call themselves "official".`,
           )}
         </p>
+        <p className="look-tip">
+          {tx("认币要认合约地址，它相当于代币的身份证号。名字和图标都能仿，地址仿不了。", "Check the contract address, a token's ID number. Names and logos can be copied; the address can't.")}
+        </p>
       </div>
-      <div className="version-stack">
-        <div className="version-head">
-          <StockMark tic={s.tic} size={44} />
-          <span><span><b className="num">{s.tic}</b> {name}</span><small className="num">{tx("参考价", "Reference")} {cash(s.ref, 2)}</small></span>
-        </div>
-        <div className="version-cards">
-          {rows.map((r, i) => (
-            <div className={"card" + (devs[i] === hi && hi >= 1 ? " warn" : "")} key={r.issuer}>
-              <p><IssuerMark issuer={r.issuer} size={26} />{r.issuer}<small className="num">{sym(r.issuer)}</small></p>
-              <b className="num">{cash(r.price, 2)}</b>
-              <small>{devs[i] >= 0 ? tx(`比参考价高 ${devs[i].toFixed(1)}%`, `${devs[i].toFixed(1)}% above reference`) : tx(`比参考价低 ${Math.abs(devs[i]).toFixed(1)}%`, `${Math.abs(devs[i]).toFixed(1)}% below reference`)}</small>
-            </div>
+      <div className="look-board">
+        <ul className="look-real">
+          {open.map((v) => (
+            <li key={v.mint}>
+              <IssuerMark issuer={v.iss} size={30} />
+              <span><b className="num">{v.sym}</b><small>{v.iss}</small></span>
+              <a className="num" href={"https://solscan.io/token/" + v.mint} target="_blank" rel="noreferrer">{short(v.mint)}</a>
+            </li>
           ))}
-        </div>
-        <small className="source">{tx(`买 $50,000 时每枚的报价，${time}`, `Price per token when buying $50,000. ${time}`)}</small>
+        </ul>
+        {look && fakes.length > 0 && (
+          <>
+            <p className="look-count">
+              <b className="num">{fakes.length}</b>
+              {tx(`个同样叫 ${s.tic} 的冒牌币`, ` lookalikes also called ${s.tic}`)}
+            </p>
+            <ul className="look-fakes" aria-label={tx("冒牌币的合约地址", "Lookalike contract addresses")}>
+              {fakes.map((x) => <li key={x.id} className="num">{short(x.id)}</li>)}
+            </ul>
+            <small className="source">
+              {tx(`在 Jupiter 搜「${s.tic}」的前 ${look.shown} 个结果，刚刚查的。`, `Top ${look.shown} results for "${s.tic}" in Jupiter's token search, checked just now.`)}
+            </small>
+          </>
+        )}
       </div>
     </section>
   );
 }
 
-function ThreeThings() {
-  const tx = useTx(), en = useContext(Lang), m = useMarket();
-  const s = findStock(m, CASE);
-  const name = en ? s.en : s.cn;
-  const at10 = hourly(m, CASE, 10000);
-  const costs = AMOUNTS.map((n) => hourly(m, CASE, n).costUsd);
-  const maxCost = Math.max(1, ...costs.map((c) => c ?? 0));
-  const at50 = hourly(m, CASE, 50000);
-  const priciest = at50.rows.filter((r) => r.reason !== "whitelist" && r.deviation != null).sort((a, b) => b.deviation! - a.deviation!)[0];
+type IssuerFact = { iss: string; who: [string, string]; held: [string, string]; back: [string, string]; no: [string, string]; src: string };
+/** From each issuer's or partner's public material, checked December 2026. */
+const ISSUER_FACTS: IssuerFact[] = [
+  {
+    iss: "xStocks",
+    who: ["Backed（瑞士代币化公司）", "Backed, a Swiss tokenization firm"],
+    held: ["受监管的托管机构，1 枚对 1 股", "A regulated custodian, 1 token to 1 share"],
+    back: ["可以找 Backed 赎回，另收费", "Redeemable with Backed, for a fee"],
+    no: ["美国、英国、加拿大、澳大利亚等", "US, UK, Canada, Australia and others"],
+    src: "https://www.kraken.com/legal/xstocks",
+  },
+  {
+    iss: "Ondo",
+    who: ["Ondo Global Markets", "Ondo Global Markets"],
+    held: ["美国注册券商，1 枚对 1 股", "US-registered broker-dealers, 1 to 1"],
+    back: ["合资格用户工作日可申购、赎回", "Eligible users can mint and redeem on weekdays"],
+    no: ["美国、英国等", "US, UK and others"],
+    src: "https://solana.com/news/ondo-global-markets-tokenized-stocks-etfs-solana",
+  },
+  {
+    iss: "Backpack",
+    who: ["Backpack Securities（Backpack 旗下券商）", "Backpack Securities, Backpack's broker-dealer"],
+    held: ["Backpack Securities 名下，1 枚对 1 股", "Held through Backpack Securities, 1 to 1"],
+    back: ["存回 Backpack 交易所，换成真股票", "Deposit to Backpack Exchange to convert into the share"],
+    no: ["以 Backpack 说明为准", "See Backpack's terms"],
+    src: "https://learn.backpack.exchange/blog/20-new-tokenized-stocks-solana",
+  },
+];
+
+function Issuers() {
+  const tx = useTx();
   return (
-    <section className="home-section">
-      <h2>{tx("比价时，我们替你看三件事", "Three things we check for you")}</h2>
-      <div className="three-grid">
-        <article className="card thing">
-          <ul className="mini-rows">
-            {at10.rows.filter((r) => r.reason !== "whitelist").slice(0, 3).map((r) => (
-              <li key={r.issuer} className={r === at10.best ? "best" : ""}><span>{r.issuer}</span><b className="num">{tokens(r.shares)} {tx("枚", "tokens")}</b></li>
+    <section className="home-section issuers">
+      <h2>{tx("正规发行的几家，像几家不同的券商", "The real issuers are like different brokers")}</h2>
+      <p>
+        {tx(
+          "它们都声明每枚代币背后托管着一股真股票。不一样的是：谁来发、股票放在哪、能不能换回真股票、哪些地方的人不能买。",
+          "Each says every token is backed by a real share. What differs is who issues it, where the share is held, whether you can swap back into the share, and who can't buy.",
+        )}
+      </p>
+      <div className="table-wrap">
+        <table className="issuer-table">
+          <thead>
+            <tr>
+              <th>{tx("发行方", "Issuer")}</th>
+              <th>{tx("谁在发", "Who issues it")}</th>
+              <th>{tx("股票放在哪", "Where the shares sit")}</th>
+              <th>{tx("能换回真股票吗", "Swap back into shares?")}</th>
+              <th>{tx("不对这些地区开放", "Not available in")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ISSUER_FACTS.map((f) => (
+              <tr key={f.iss}>
+                <th scope="row"><span className="issuer-cell"><IssuerMark issuer={f.iss} size={26} />{f.iss}</span></th>
+                <td>{tx(...f.who)}</td>
+                <td>{tx(...f.held)}</td>
+                <td>{tx(...f.back)}</td>
+                <td>{tx(...f.no)}</td>
+              </tr>
             ))}
-          </ul>
-          <h3>{tx("去哪家买", "Where to buy")}</h3>
-          <p>{tx("同时问遍每一家，挑到手最多的那家。", "We ask every issuer at once and pick the one that gives you the most.")}</p>
-        </article>
-        <article className="card thing">
-          <ul className="size-bars">
-            {AMOUNTS.map((n, i) => (
-              <li key={n}>
-                <span className="num">{short(n)}</span>
-                <i style={{ width: `${Math.max(2, ((costs[i] ?? 0) / maxCost) * 100)}%` }} />
-                <b className="num">{costs[i] == null ? "—" : usd(costs[i]!)}</b>
-              </li>
-            ))}
-          </ul>
-          <h3>{tx("买多少", "How much")}</h3>
-          <p>
-            {costs[0] != null && costs[2] != null
-              ? tx(`金额越大，选错越贵。${name}买 $1,000 差 ${usd(costs[0])}，买 $50,000 差 ${usd(costs[2])}。`, `The bigger the order, the more a wrong pick costs. On ${name} it's ${usd(costs[0])} at $1,000 and ${usd(costs[2])} at $50,000.`)
-              : tx("金额越大，选错越贵。", "The bigger the order, the more a wrong pick costs.")}
+            <tr className="off">
+              <th scope="row"><span className="issuer-cell"><IssuerMark issuer="Securitize" size={26} />Securitize</span></th>
+              <td colSpan={4}>{tx("要先开户、进白名单才能持有，散户在链上直接买不到，本站不比较。", "Needs an account and whitelist before you can hold it; not something you can just buy onchain, so we don't compare it.")}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <small className="source">
+        {tx("代币是跟着股价走的凭证，一般没有投票权。以上摘自各家及合作方的公开资料，2026 年 12 月整理，以各家最新说明为准：", "A token tracks the share price and usually carries no vote. Compiled from public material in December 2026; each issuer's latest terms apply: ")}
+        {ISSUER_FACTS.map((f, i) => (
+          <React.Fragment key={f.iss}>
+            <a className="text-link inline" href={f.src} target="_blank" rel="noreferrer">{f.iss}</a>
+            {i < ISSUER_FACTS.length - 1 ? tx("、", ", ") : tx("。", ".")}
+          </React.Fragment>
+        ))}
+      </small>
+    </section>
+  );
+}
+
+function Size({ symbol }: { symbol: string }) {
+  const tx = useTx(), en = useContext(Lang), m = useMarket();
+  const s = findStock(m, symbol);
+  const name = en ? s.en : s.cn;
+  const costs = AMOUNTS.map((n) => hourly(m, symbol, n).costUsd);
+  const maxCost = Math.max(1, ...costs.map((c) => c ?? 0));
+  const time = useTimeLabel();
+  const top = m.stocks
+    .map((x) => ({ s: x, c: hourly(m, x.tic, 50000).costUsd ?? 0 }))
+    .sort((a, b) => b.c - a.c)[0];
+  return (
+    <section className="home-section size split">
+      <div>
+        <h2>{tx("买得越多，越要挑", "The more you buy, the more it matters")}</h2>
+        <p>
+          {tx(
+            "小额买入，各家只差几毛钱，认准正版就够了。金额一大，池子深浅就显出来了，选错一家，差的是几百上千美元。",
+            "On a small order the issuers are pennies apart; just get the real one. On a big order, thin pools show, and a wrong pick costs hundreds or thousands.",
+          )}
+        </p>
+        {top && top.c >= 100 && (
+          <p className="size-top">
+            {tx(
+              `这一轮差得最多的是${en ? top.s.en : top.s.cn}：买 $5 万，选错一家少拿 ${usd(top.c)}。`,
+              `The widest gap this round is ${top.s.en}: on $50K, a wrong pick gets you ${usd(top.c)} less.`,
+            )}
           </p>
-        </article>
-        <article className="card thing">
-          {priciest && s.ref ? (
-            <dl className="mini-price">
-              <dt>{tx(`${priciest.issuer} 报价`, `${priciest.issuer} quote`)}</dt><dd className="num">{cash(priciest.price, 2)}</dd>
-              <dt>{tx("参考价", "Reference")}</dt><dd className="num">{cash(s.ref, 2)}</dd>
-              <dt>{priciest.deviation! >= 0 ? tx("贵了", "Pricier by") : tx("便宜了", "Cheaper by")}</dt>
-              <dd className={"num" + (priciest.deviation! >= 1 ? " warn" : "")}>{Math.abs(priciest.deviation!).toFixed(1)}%</dd>
-            </dl>
-          ) : null}
-          <h3>{tx("贵不贵", "Is it pricey")}</h3>
-          <p>{tx("拿报价和参考价对一对，偏贵就提醒你。", "We check each quote against the reference and flag the expensive ones.")}</p>
-        </article>
+        )}
+      </div>
+      <div className="card size-card">
+        <p className="size-head">{tx(`${name}，选错一家少拿多少`, `${name}: what a wrong pick costs`)}</p>
+        <ul className="size-bars">
+          {AMOUNTS.map((n, i) => (
+            <li key={n}>
+              <span className="num">{short(n)}</span>
+              <i style={{ width: `${Math.max(2, ((costs[i] ?? 0) / maxCost) * 100)}%` }} />
+              <b className="num">{costs[i] == null ? "—" : usd(costs[i]!)}</b>
+            </li>
+          ))}
+        </ul>
+        <small className={"source" + (m.mode === "live" ? "" : " warn")}>{time}</small>
       </div>
     </section>
   );
