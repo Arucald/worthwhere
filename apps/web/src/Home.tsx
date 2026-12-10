@@ -167,6 +167,7 @@ function AgentSample() {
 
 function Trend() {
   const tx = useTx(), en = useContext(Lang), m = useMarket(), k = m.kpis;
+  const ok = m.settled !== false;
   const d = new Date(m.asOf);
   return (
     <section className="trend">
@@ -176,9 +177,9 @@ function Trend() {
         {tx("链上的美股，早已全天候交易。", "Onchain, US stocks never stopped.")}
       </h2>
       <div className="stats">
-        <div className="stat-card"><b className="num">{k.tokenCount.toLocaleString("en-US")}</b><span>{tx("只美股和 ETF 已有代币", "US stocks and ETFs already tokenized")}</span></div>
-        <div className="stat-card"><b className="num">{big(k.tokenCap, en)}</b><span>{tx("代币化美股总市值", "Tokenized stock market cap")}</span></div>
-        <div className="stat-card"><b className="num">{big(k.tokenVol, en)}</b><span>{tx("一天的成交额", "Traded in one day")}</span></div>
+        <div className="stat-card"><b className="num">{ok ? k.tokenCount.toLocaleString("en-US") : "—"}</b><span>{tx("只美股和 ETF 已有代币", "US stocks and ETFs already tokenized")}</span></div>
+        <div className="stat-card"><b className="num">{ok ? big(k.tokenCap, en) : "—"}</b><span>{tx("代币化美股总市值", "Tokenized stock market cap")}</span></div>
+        <div className="stat-card"><b className="num">{ok ? big(k.tokenVol, en) : "—"}</b><span>{tx("一天的成交额", "Traded in one day")}</span></div>
       </div>
       <div className="ribbon">
         <span>{tx("美股代币的主战场在 Solana。在这里买，先比一比。", "Solana is where stock tokens trade. Compare before you buy.")}</span>
@@ -197,7 +198,7 @@ function Versions() {
   const look = useLookalikes(s.tic, s.versions.map((v) => v.mint));
   const rows = res.rows.filter((r) => r.reason !== "whitelist").sort((a, b) => a.price - b.price);
   const base = s.stock && s.stock.px > 0 ? s.stock.px : null;
-  if (rows.length < 2) return null;
+  if (rows.length < 2 || m.settled === false) return null;
   const name = nameOf(s, en);
   const ys = rows.map((_, i) => (rows.length === 1 ? 150 : 40 + (220 * i) / (rows.length - 1)));
   return (
@@ -290,7 +291,7 @@ function Board() {
     .filter((x): x is NonNullable<typeof x> => !!x)
     .sort((a, b) => b.cost - a.cost)
     .slice(0, 5);
-  if (!rows.length) return null;
+  if (!rows.length || m.settled === false) return null;
   const max = Math.max(...rows.map((r) => r.cost));
   return (
     <section className="home-section board">

@@ -89,7 +89,7 @@ export function useQuotes(market: MarketData, symbol: string, amount: number | n
   const [run, setRun] = useState<QuoteRun | null>(null);
   const live = useRef<AbortController | null>(null);
   useEffect(() => {
-    if (amount === null) {
+    if (amount === null || market.settled === false) {
       setRun(null);
       return;
     }

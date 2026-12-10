@@ -62,6 +62,8 @@ export type MarketData = {
   cex: { name: string; vol: number; spread: number | null }[];
   chains: { name: string; vol: number; dex: string[] }[];
   issuers: { name: string; vol: number; share: number }[];
+  /** False until the first attempt to load data/market.json has finished, so the bundled snapshot is never shown as an answer before then. */
+  settled?: boolean;
 };
 const bundled = fallback as unknown as MarketData;
 export const MarketCtx = createContext<MarketData>(bundled);
@@ -71,7 +73,7 @@ export const useMarket = () => useContext(MarketCtx);
  * If it is missing or broken, the bundled snapshot is used and every date on the page says so.
  */
 export function useMarketData() {
-  const [data, setData] = useState<MarketData>(bundled);
+  const [data, setData] = useState<MarketData>({ ...bundled, settled: false });
   useEffect(() => {
     let off = false;
     let ctl: AbortController | null = null;
@@ -83,9 +85,11 @@ export function useMarketData() {
       try {
         const r = await fetch(import.meta.env.BASE_URL + "data/market.json", { cache: "no-store", signal: current.signal });
         const j: unknown = r.ok ? await r.json() : null;
-        if (!off && isMarketData(j)) setData(j);
+        if (!off && isMarketData(j)) setData({ ...j, settled: true });
+        else if (!off) setData((d) => (d.settled ? d : { ...d, settled: true }));
       } catch {
         // Keep the last valid data and its original timestamp.
+        if (!off && !current.signal.aborted) setData((d) => (d.settled ? d : { ...d, settled: true }));
       } finally {
         clearTimeout(timeout);
       }
