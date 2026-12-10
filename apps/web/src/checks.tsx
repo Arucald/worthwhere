@@ -55,8 +55,10 @@ export function Checklist({ symbol, res, chosen, shown = 4, compact = false }: {
       value: tx(`${best.issuer}，到手 ${tokens(best.shares)} 枚`, `${best.issuer}, ${tokens(best.shares)} tokens`),
       note: res.close
         ? tx(`几家相差不到 ${usd(Math.max(0.01, cost))}，选哪家都行。`, `They're within ${usd(Math.max(0.01, cost))} of each other. Any is fine.`)
-        : res.worst && cost >= 0.005
-          ? tx(`选 ${res.worst.issuer} 会少拿 ${usd(cost)}。`, `${res.worst.issuer} would give you ${usd(cost)} less.`)
+        : res.second && res.worst && res.worst !== res.second && cost >= 0.005
+          ? tx(`比第二名 ${res.second.issuer} 多拿 ${usd(res.gapUsd ?? 0)}，比最差的 ${res.worst.issuer} 多拿 ${usd(cost)}。`, `${usd(res.gapUsd ?? 0)} more than ${res.second.issuer}, ${usd(cost)} more than ${res.worst.issuer}.`)
+          : res.worst && cost >= 0.005
+          ? tx(`比 ${res.worst.issuer} 多拿 ${usd(cost)}。`, `${usd(cost)} more than ${res.worst.issuer}.`)
           : res.second
             ? tx(`比第二名多拿 ${usd(res.gapUsd ?? 0)}。`, `${usd(res.gapUsd ?? 0)} more than the runner-up.`)
             : tx("只有这一家能比。", "The only one to compare."),

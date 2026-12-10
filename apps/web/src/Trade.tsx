@@ -163,7 +163,8 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
   }
   const v = ranked ? verdict(ranked, tx) : null;
   const best = ranked?.best ?? null;
-  const name = en ? findStock(m, symbol).en : findStock(m, symbol).cn;
+  const name0 = en ? findStock(m, symbol).en : findStock(m, symbol).cn;
+  const name = !en && /^[A-Za-z]/.test(name0) ? " " + name0 : name0;
   const chosenRouter = selectedState?.state === "ok" ? selectedState.quote.buy.router : chosen?.method ?? "";
   const vsBest = chosen && best && chosen !== best ? (best.shares - chosen.shares) * (best.reference ?? best.price) : 0;
   const avoid = ranked && !ranked.close && ranked.worst && ranked.worst !== chosen ? ranked.worst : null;
@@ -260,17 +261,15 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                   </div>
                   <p className="result-main">
                     {chosen === best
-                      ? ranked?.second && !ranked.close
-                        ? tx(`预计到手 ${tokens(chosen.shares)} 枚，比第二名多拿 ${usd(ranked.gapUsd ?? 0)}`, `Expect ${tokens(chosen.shares)} tokens, ${usd(ranked.gapUsd ?? 0)} more than the runner-up`)
-                        : tx(`预计到手 ${tokens(chosen.shares)} 枚`, `Expect ${tokens(chosen.shares)} tokens`)
+                      ? tx(`预计到手 ${tokens(chosen.shares)} 枚`, `Expect ${tokens(chosen.shares)} tokens`)
                       : tx(`预计到手 ${tokens(chosen.shares)} 枚，比 ${best?.issuer} 少拿 ${usd(vsBest)}`, `Expect ${tokens(chosen.shares)} tokens, ${usd(vsBest)} less than ${best?.issuer}`)}
                   </p>
                   <Checklist symbol={symbol} res={ranked ?? null} chosen={chosen} shown={shown} />
                   {avoid && !ranked?.close && (avoid.lossUsd ?? 0) >= 0.005 && shown >= 4 && (
                     <p className="avoid">
                       {avoid.reason === "exit-loss"
-                        ? tx(`别选 ${avoid.issuer}：少拿 ${usd(avoid.lossUsd ?? 0)}，卖回去还要亏 ${avoid.roundTripPct!.toFixed(2)}%。`, `Avoid ${avoid.issuer}: ${usd(avoid.lossUsd ?? 0)} less, and selling back loses ${avoid.roundTripPct!.toFixed(2)}%.`)
-                        : tx(`别选 ${avoid.issuer}：少拿 ${usd(avoid.lossUsd ?? 0)}。`, `Avoid ${avoid.issuer}: ${usd(avoid.lossUsd ?? 0)} less.`)}
+                        ? tx(`别选 ${avoid.issuer}：这个金额它的池子太浅，买进就贵，马上卖回还要再亏 ${avoid.roundTripPct!.toFixed(2)}%。`, `Avoid ${avoid.issuer}: its pools are too thin for this amount; you pay more, and selling back loses another ${avoid.roundTripPct!.toFixed(2)}%.`)
+                        : tx(`别选 ${avoid.issuer}：同样的钱少拿 ${usd(avoid.lossUsd ?? 0)}。`, `Avoid ${avoid.issuer}: ${usd(avoid.lossUsd ?? 0)} less for the same money.`)}
                     </p>
                   )}
                 </>

@@ -48,7 +48,7 @@ export default function Home() {
   const run = useQuotes(m, symbol, amount, 0);
   const res = run && run.status !== "loading" ? run.ranked : null;
   const shown = useReveal(run?.id, !!run && run.status !== "loading");
-  const name = en ? s.en : s.cn;
+  const name = en ? s.en : !/^[A-Za-z]/.test(s.cn) ? s.cn : " " + s.cn;
   return (
     <main className="home">
       <section className="home-hero">
