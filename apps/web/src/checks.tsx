@@ -54,7 +54,7 @@ export function Checklist({ symbol, res, chosen, shown = 4, compact = false }: {
     rows.push({
       key: "where",
       label: tx("去哪家买", "Where to buy"),
-      value: tx(`${best.issuer}，到手 ${tokens(best.shares)} 股`, `${best.issuer}, ${tokens(best.shares)} shares`),
+      value: tx(`${best.issuer}，到手 ${tokens(best.shares)} 枚`, `${best.issuer}, ${tokens(best.shares)} shares`),
       note: res.close
         ? tx(`各家差不到 ${usd(Math.max(0.01, cost))}，选哪家都行。`, `Less than ${usd(Math.max(0.01, cost))} apart. Any is fine.`)
         : res.second && res.worst && res.worst !== res.second && cost >= 0.005

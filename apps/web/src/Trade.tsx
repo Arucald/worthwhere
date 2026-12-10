@@ -206,9 +206,9 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
             {typed === null ? tx(`填 ${cash(MIN_AMOUNT)} 到 ${cash(MAX_AMOUNT)} 之间的金额`, `Enter ${cash(MIN_AMOUNT)} to ${cash(MAX_AMOUNT)}`) : " "}
           </small>
           <div className="chips">
-            {[100, 1000, 10000, 50000].map((n) => (
+            {[1000, 10000, 50000].map((n) => (
               <button key={n} aria-pressed={typed === n} onClick={() => (setText(String(n)), setReceipt(null))}>
-                {n >= 1000 ? `$${n / 1000}K` : `$${n}`}
+                {`$${n / 1000}K`}
               </button>
             ))}
           </div>
@@ -225,7 +225,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
           {receipt ? (
             <>
               <Check size={28} />
-              <h2>{tx(`已模拟买入 ${tokens(receipt.tokens)} 股 ${receipt.symbol}（${receipt.issuer}）`, `Simulated buy: ${tokens(receipt.tokens)} ${receipt.symbol} from ${receipt.issuer}`)}</h2>
+              <h2>{tx(`已模拟买入 ${tokens(receipt.tokens)} 枚 ${receipt.symbol}（${receipt.issuer}）`, `Simulated buy: ${tokens(receipt.tokens)} ${receipt.symbol} from ${receipt.issuer}`)}</h2>
               <p>{tx(`记作花了 ${cash(receipt.amount)}，已经放进你的模拟持仓，之后按实时报价算现在值多少。比赛版只做模拟，没有花真钱，也没有上链。`, `Recorded as ${cash(receipt.amount)} and added to your simulated portfolio, valued at live quotes from now on. This contest build only simulates: no real money, nothing onchain.`)}</p>
               <div className="actions">
                 <button className="primary" onClick={() => go("/portfolio")}>{tx("看我的持仓", "See my portfolio")}</button>
@@ -264,8 +264,8 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                   </div>
                   <p className="result-main">
                     {chosen === best
-                      ? tx(`预计到手 ${tokens(chosen.shares)} 股`, `Expect ${tokens(chosen.shares)} tokens`)
-                      : tx(`预计到手 ${tokens(chosen.shares)} 股，比 ${best?.issuer} 少拿 ${usd(vsBest)}`, `Expect ${tokens(chosen.shares)} tokens, ${usd(vsBest)} less than ${best?.issuer}`)}
+                      ? tx(`预计到手 ${tokens(chosen.shares)} 枚`, `Expect ${tokens(chosen.shares)} tokens`)
+                      : tx(`预计到手 ${tokens(chosen.shares)} 枚，比 ${best?.issuer} 少拿 ${usd(vsBest)}`, `Expect ${tokens(chosen.shares)} tokens, ${usd(vsBest)} less than ${best?.issuer}`)}
                   </p>
                   <Checklist symbol={symbol} res={ranked ?? null} chosen={chosen} shown={shown} />
                   {avoid && !ranked?.close && (avoid.lossUsd ?? 0) >= 0.005 && shown >= 4 && (
@@ -289,7 +289,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                   <button className="primary" onClick={manual}>{blocked}</button>
                 ) : (
                   <button className="primary" disabled={!canOrder} onClick={confirm}>
-                    {canOrder && chosen ? tx(`模拟买入 ${tokens(chosen.shares)} 股`, `Simulated buy: ${tokens(chosen.shares)} tokens`) : blocked}
+                    {canOrder && chosen ? tx(`模拟买入 ${tokens(chosen.shares)} 枚`, `Simulated buy: ${tokens(chosen.shares)} tokens`) : blocked}
                   </button>
                 )}
                 <p className="source">
@@ -342,7 +342,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                         </button>
                       )}
                     </span>
-                    <b className="n num">{r ? `${tokens(r.shares)} ${tx("股", "tokens")}` : "—"}</b>
+                    <b className="n num">{r ? `${tokens(r.shares)} ${tx("枚", "tokens")}` : "—"}</b>
                     <span className={"n tag" + (warn && (r?.lossUsd ?? 0) >= 0.005 ? " warn" : "")}>{r && ranked ? rowTag(r, ranked, tx) : st.state === "failed" && st.why === "restricted" ? tx("本站不比较", "Not compared") : ""}</span>
                   </label>
                 );
@@ -408,7 +408,7 @@ function QuoteEvidence({ q, units }: { q: BuyQuote; units?: MintUnits }) {
         <dt>{tx("滑点容忍度", "Slippage tolerance")}</dt>
         <dd>
           {minTokens != null
-            ? tx(`${(c.slippageBps ?? 0) / 100}%，最低到手 ${tokens(minTokens)} 股（接口阈值，不是承诺）`, `${(c.slippageBps ?? 0) / 100}%, minimum ${tokens(minTokens)} tokens (an API threshold, not a promise)`)
+            ? tx(`${(c.slippageBps ?? 0) / 100}%，最低到手 ${tokens(minTokens)} 枚（接口阈值，不是承诺）`, `${(c.slippageBps ?? 0) / 100}%, minimum ${tokens(minTokens)} tokens (an API threshold, not a promise)`)
             : tx("未设置", "Not set")}
         </dd>
         <dt>{tx("Jupiter 估算的价格影响", "Jupiter's price impact estimate")}</dt>
@@ -434,7 +434,7 @@ function Details({ run, symbol }: { run: QuoteRun; symbol: string }) {
           <thead>
             <tr>
               <th>{tx("发行方", "Issuer")}</th>
-              <th className="n">{tx("每股价格", "Price per token")}</th>
+              <th className="n">{tx("每枚价格", "Price per token")}</th>
               <th className="n">{tx("比参考价", "Vs reference")}</th>
               <th className="n">{tx("马上卖回", "Instant sell-back")}</th>
               <th>{tx("怎么成交", "How it fills")}</th>
@@ -535,19 +535,19 @@ function Sell({ symbol }: { symbol: string }) {
                 <select value={h?.id} onChange={(e) => (setId(e.target.value), setText(""), setReceipt(null))}>
                   {mine.map((x) => (
                     <option key={x.id} value={x.id}>
-                      {x.issuer} · {tokens(x.tokens)} {tx("股", "tokens")}{unitsOk ? "" : tx("（未换算）", " (not converted)")}
+                      {x.issuer} · {tokens(x.tokens)} {tx("枚", "tokens")}{unitsOk ? "" : tx("（未换算）", " (not converted)")}
                     </option>
                   ))}
                 </select>
               </label>
-              <label htmlFor="qty">{tx("卖出数量（股）", "Tokens to sell")}</label>
+              <label htmlFor="qty">{tx("卖出数量（枚）", "Tokens to sell")}</label>
               <div className={"amount-input" + (!qtyOk ? " invalid" : "")}>
                 <input id="qty" inputMode="decimal" placeholder={h ? tokens(h.tokens) : ""} value={text} onChange={(e) => (setText(e.target.value), setReceipt(null))} aria-invalid={!qtyOk} />
                 <button className="text-link small" onClick={() => setText("")}>
                   {tx("全部", "All")}
                 </button>
               </div>
-              <small className={qtyOk ? "hint" : "error"}>{qtyOk ? tx("留空就是全部卖出", "Leave empty to sell everything") : tx(`最多能卖 ${h ? tokens(h.tokens) : 0} 股`, `You can sell up to ${h ? tokens(h.tokens) : 0}`)}</small>
+              <small className={qtyOk ? "hint" : "error"}>{qtyOk ? tx("留空就是全部卖出", "Leave empty to sell everything") : tx(`最多能卖 ${h ? tokens(h.tokens) : 0} 枚`, `You can sell up to ${h ? tokens(h.tokens) : 0}`)}</small>
             </>
           ) : (
             <div className="empty">
@@ -565,7 +565,7 @@ function Sell({ symbol }: { symbol: string }) {
           {receipt ? (
             <>
               <Check size={28} />
-              <h2>{tx(`已模拟卖出 ${tokens(receipt.tokens)} 股 ${symbol}（${receipt.issuer}）`, `Simulated sell: ${tokens(receipt.tokens)} ${symbol} tokens from ${receipt.issuer}`)}</h2>
+              <h2>{tx(`已模拟卖出 ${tokens(receipt.tokens)} 枚 ${symbol}（${receipt.issuer}）`, `Simulated sell: ${tokens(receipt.tokens)} ${symbol} tokens from ${receipt.issuer}`)}</h2>
               <p>{tx(`收回 ${cash(receipt.usd, 2)} USDC，持仓已扣除。没有动用任何资金，也没有链上交易。`, `Received ${cash(receipt.usd, 2)} USDC; the holding has been reduced. No funds moved and nothing was sent onchain.`)}</p>
               <div className="actions">
                 <button onClick={() => (setQuery({ side: undefined }), dispatchEvent(new Event("ww:route")))}>{tx("回去买入", "Back to buy")}</button>
