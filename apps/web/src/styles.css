@@ -1916,3 +1916,4 @@ tbody th[scope="row"] { font-size: 15px; color: var(--text); padding: 16px 12px;
   .home-hero { grid-template-columns: minmax(0, 1fr); }
   .checker.card { padding: 18px 16px; }
 }
+@media (max-width: 900px) { .home-hero { align-items: stretch; } .home-hero-copy { width: 100%; } }

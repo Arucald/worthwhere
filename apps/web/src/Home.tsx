@@ -320,7 +320,7 @@ function Size({ symbol }: { symbol: string }) {
         {top && top.c >= 100 && (
           <p className="size-top">
             {tx(
-              `这一轮差得最多的是 ${top.s.cn}：买 $5 万，选错一家少拿 ${usd(top.c)}。`,
+              `这一轮差得最多的是${/^[A-Za-z]/.test(top.s.cn) ? " " + top.s.cn : top.s.cn}：买 $5 万，选错一家少拿 ${usd(top.c)}。`,
               `The widest gap this round is ${top.s.en}: on $50K, a wrong pick gets you ${usd(top.c)} less.`,
             )}
           </p>
