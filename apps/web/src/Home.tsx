@@ -315,7 +315,7 @@ function Board() {
                 <th scope="row"><b className="num">{r.s.tic}</b><small>{en ? r.s.en : r.s.cn}</small></th>
                 <td><i className="dot" style={{ background: colors[r.best] }} />{r.best}</td>
                 <td><i className="dot" style={{ background: colors[r.worst] }} />{r.worst}</td>
-                <td><span className="cost"><b className="num">{usd(r.cost)}</b><i style={{ width: `${Math.max(3, (r.cost / max) * 100)}%` }} /></span></td>
+                <td><span className="cost"><b className="num">{usd(r.cost)}</b><span className="track"><i style={{ width: `${Math.max(3, (r.cost / max) * 100)}%` }} /></span></span></td>
                 <td className="go"><a className="text-link" href={`#/trade?symbol=${r.s.tic}&amount=10000`} onClick={(e) => (e.preventDefault(), go("/trade", { symbol: r.s.tic, amount: 10000 }))}>{tx("去比价", "Compare")}</a></td>
               </tr>
             ))}

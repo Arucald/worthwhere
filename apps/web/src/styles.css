@@ -2069,3 +2069,5 @@ td .dot { margin-right: 8px; vertical-align: 1px; }
   .board-card { padding: 4px 12px; }
   .board-card table { min-width: 560px; }
 }
+.cost .track { display: block; width: 160px; height: 4px; }
+.cost .track i { display: block; height: 4px; border-radius: 2px; background: var(--text); max-width: none; flex: none; }
