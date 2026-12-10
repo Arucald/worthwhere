@@ -16,6 +16,7 @@ export function failText(why: FailReason, tx: Tx) {
     case "limited": return tx("问得太频繁，等几秒再试", "Too many requests. Try again in a few seconds");
     case "units-transition": return tx("数量系数正在调整，稍后再试", "Its quantity multiplier is changing. Try again shortly");
     case "units": return tx("数量换算信息过期，先不比", "Quantity data is out of date, not compared");
+    case "restricted": return tx("要开户、进白名单才能买", "Needs an account and whitelist");
     default: return tx("没连上 Jupiter", "Couldn't reach Jupiter");
   }
 }

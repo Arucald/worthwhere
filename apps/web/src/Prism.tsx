@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import * as T from "three";
 import { colors } from "../../../packages/quotes/src/index";
 import type { Ranked } from "../../../packages/quotes/src/index";
+const usdShort = (x: number) => "$" + (x < 10 ? x.toFixed(2) : Math.round(x).toLocaleString("en-US"));
 export default function Prism({
   rows,
   completed,
@@ -358,10 +359,14 @@ export default function Prism({
                         ? english
                           ? "Most tokens"
                           : "到手最多"
-                        : english
-                          ? "You get"
-                          : "到手"}</span>{" "}
-                    {q.reason !== "whitelist" && q.shares.toFixed(3)}
+                        : (q.lossUsd ?? 0) >= 0.005
+                          ? english
+                            ? "Fewer by"
+                            : "少拿"
+                          : english
+                            ? "You get"
+                            : "到手"}</span>{" "}
+                    {q.reason !== "whitelist" && (!(completed && i === 0) && (q.lossUsd ?? 0) >= 0.005 ? usdShort(q.lossUsd!) : q.shares.toFixed(3))}
                   </small>
                 </div>
               </>

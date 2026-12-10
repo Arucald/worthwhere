@@ -2,6 +2,13 @@ import { assertUnitsTradable, type MintUnits } from "./units";
 /** Jupiter Ultra order quotes. Keyless; used both in the browser and in the hourly refresh script. */
 export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const JUPITER = "https://lite-api.jup.ag/ultra/v1/order";
+/**
+ * Jupiter is retiring the keyless lite-api host in favour of api.jup.ag (keyless there at a low rate).
+ * If lite-api stops answering with a gateway status, every later request in this page or script uses the new host.
+ */
+export const JUPITER_FALLBACK = "https://api.jup.ag/ultra/v1/order";
+let host = JUPITER;
+const RETIRED = new Set([401, 403, 404, 410, 426]);
 export type Leg = {
   inAmount: number;
   outAmount: number;
@@ -40,10 +47,14 @@ export async function order(
   const stop = () => ctl.abort("cancel");
   signal?.addEventListener("abort", stop);
   try {
-    const url = `${JUPITER}?inputMint=${inputMint}&outputMint=${outputMint}&amount=${amountRaw}`;
+    const query = `?inputMint=${inputMint}&outputMint=${outputMint}&amount=${amountRaw}`;
     let res: Response;
     try {
-      res = await fetchImpl(url, { signal: ctl.signal });
+      res = await fetchImpl(host + query, { signal: ctl.signal });
+      if (host === JUPITER && RETIRED.has(res.status)) {
+        host = JUPITER_FALLBACK;
+        res = await fetchImpl(host + query, { signal: ctl.signal });
+      }
     } catch (e) {
       if (ctl.signal.aborted && ctl.signal.reason === "timeout")
         throw new QuoteError("timeout", "no answer in time");

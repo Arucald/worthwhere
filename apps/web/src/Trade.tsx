@@ -301,7 +301,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                                 ? r?.method === "jupiterz" ? tx("做市商报价，价格锁定", "Market maker, price locked") : tx("链上池子，已算进滑点", "Onchain pools, slippage included")
                                 : run.source === "snapshot" ? tx("旧数据估算", "Estimate from old data") : tx("整点报价估算", "Estimate from hourly quotes")}
                       </small>
-                      {st.state === "failed" && run.source === "live" && (
+                      {st.state === "failed" && st.why !== "restricted" && run.source === "live" && (
                         <button className="text-link small" onClick={async (e) => {
                           e.preventDefault();
                           const requestId = run.id;
@@ -313,7 +313,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                       )}
                     </span>
                     <b className="n num">{r ? `${tokens(r.shares)} ${tx("枚", "tokens")}` : "—"}</b>
-                    <span className={"n tag" + (warn && (r?.lossUsd ?? 0) >= 0.005 ? " warn" : "")}>{r && ranked ? rowTag(r, ranked, tx) : ""}</span>
+                    <span className={"n tag" + (warn && (r?.lossUsd ?? 0) >= 0.005 ? " warn" : "")}>{r && ranked ? rowTag(r, ranked, tx) : st.state === "failed" && st.why === "restricted" ? tx("本站不比较", "Not compared") : ""}</span>
                   </label>
                 );
               })}

@@ -6,6 +6,7 @@ import {
   assertUnitsTradable,
   type MintUnits,
   rankQuotes,
+  RESTRICTED,
   QuoteError,
   type BuyQuote,
   type Quote,
@@ -33,7 +34,7 @@ export type IssuerState =
  * timeout (no answer in time), no-route (Jupiter said there is no route), no-quote (Jupiter answered with an error),
  * limited (HTTP 429), units (the token's quantity conversion is missing, stale or changed), error (network).
  */
-export type FailReason = "timeout" | "no-route" | "no-quote" | "limited" | "units" | "units-transition" | "error";
+export type FailReason = "timeout" | "no-route" | "no-quote" | "limited" | "units" | "units-transition" | "restricted" | "error";
 export function failReason(e: unknown): FailReason {
   if (/mint units activation/i.test(String((e as Error)?.message))) return "units-transition";
   if (!(e instanceof QuoteError)) return /mint units/i.test(String((e as Error)?.message)) ? "units" : "error";
@@ -123,8 +124,13 @@ export function useQuotes(market: MarketData, symbol: string, amount: number | n
     (async () => {
       await Promise.all(
         stock.versions.map(async (v, i) => {
-          await new Promise((r) => setTimeout(r, i * 150));
           const t0 = Date.now();
+          // Restricted issuers need an account and whitelist; they are listed but never asked, so their errors never reach the page.
+          if (RESTRICTED.has(v.iss)) {
+            states = states.map((s) => (s.issuer === v.iss ? { issuer: v.iss, state: "failed", why: "restricted", ms: 0 } : s));
+            return;
+          }
+          await new Promise((r) => setTimeout(r, i * 150));
           try {
             if (sim === "down" || (sim === "timeout" && i === stock.versions.length - 1)) {
               await new Promise((r, j) => setTimeout(() => j(new QuoteError("timeout", "sim")), sim === "down" ? 1500 : 5000));
@@ -142,13 +148,14 @@ export function useQuotes(market: MarketData, symbol: string, amount: number | n
       );
       if (ctl.signal.aborted) return;
       const ok = states.some((s) => s.state === "ok");
+      const asked = states.filter((s) => !(s.state === "failed" && s.why === "restricted"));
       if (ok) {
         cache.set(key, push("done"));
         return;
       }
       // Nothing reached us. In a real outage there is nothing to compare; the bucket estimate is shown only as a labelled fallback.
       const fallback = sim === "down" ? [] : bucketQuotes(market, symbol, amount);
-      const whys = new Set(states.map((s) => (s.state === "failed" ? s.why : null)));
+      const whys = new Set(asked.map((s) => (s.state === "failed" ? s.why : null)));
       const cause = whys.size === 1 ? ([...whys][0] ?? undefined) : undefined;
       if (fallback.length) push("done", market.mode === "live" ? "hourly" : "snapshot", rankQuotes(fallback), cause);
       else push("failed", "live", rank(), cause);

@@ -55,3 +55,15 @@ test("sell result reports quantized tokens rather than unsent fractional atoms",
  const q=await quoteSell({iss:"test",mint:"t",dec:6},1.0000009,{fetchImpl:async(input:any)=>new Response(JSON.stringify({inAmount:new URL(String(input)).searchParams.get("amount"),outAmount:"100000000"}))});
  assert.equal(q.tokens,1);assert.equal(q.price,100);
 });
+
+test("a retired lite-api host falls back to api.jup.ag once and stays there", async () => {
+  const hosts: string[] = [];
+  const fetchImpl = async (input: any) => {
+    const u = new URL(String(input)); hosts.push(u.host);
+    if (u.host === "lite-api.jup.ag") return new Response("gone", { status: 410 });
+    return new Response(JSON.stringify({ inAmount: u.searchParams.get("amount"), outAmount: "5" }));
+  };
+  await order("a", "b", 100n, { fetchImpl });
+  await order("a", "b", 100n, { fetchImpl });
+  assert.deepEqual(hosts, ["lite-api.jup.ag", "api.jup.ag", "api.jup.ag"]);
+});

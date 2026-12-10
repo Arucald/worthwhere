@@ -1810,3 +1810,4 @@ tbody th[scope="row"] { font-size: 15px; color: var(--text); padding: 16px 12px;
   .pick-list .pick-row > span.tag { grid-area: tag; }
   .pick-list .pick-row > span.who { grid-area: who; }
 }
+.pick-row .who .text-link.small { align-self: flex-start; margin-top: 2px; }
