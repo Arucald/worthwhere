@@ -22,6 +22,13 @@ export function initialLanguage() {
 export const cash = (x: number, d = 0) =>
   (x < 0 ? "-$" : "$") +
   Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+/** A dollar difference. Small non-zero values keep their cents so they never read as $0. */
+export function usd(x: number) {
+  const a = Math.abs(x);
+  if (a === 0) return "$0";
+  if (a < 0.01) return (x < 0 ? "-" : "") + "< $0.01";
+  return cash(x, a < 10 ? 2 : 0);
+}
 export const compact = (x: number) =>
   "$" + Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(x);
 /** $410,000,000 → "$4.1 亿" in Chinese, "$410M" in English. */

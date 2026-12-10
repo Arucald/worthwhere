@@ -1523,3 +1523,26 @@ tr.clickable:hover td { background: var(--surface-2); }
 .market .kpis { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .trade-content > .order { align-self: start; }
 .trade-content { align-content: start; }
+
+/* 2026-12-10: quote evidence and issuer-rule links */
+.order details.evidence {
+  margin: 12px 0 4px;
+  border-top: 1px solid var(--line);
+}
+.order details.evidence summary {
+  padding: 12px 0;
+  color: var(--text-2);
+}
+.order details.evidence .summary {
+  margin-bottom: 12px;
+}
+.order details.evidence .source {
+  margin: 0 0 12px;
+}
+.text-link.inline {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

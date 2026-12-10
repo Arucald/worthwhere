@@ -1,4 +1,4 @@
-import { unitScale, type MintUnits } from "./units";
+import { assertUnitsTradable, type MintUnits } from "./units";
 /** Jupiter Ultra order quotes. Keyless; used both in the browser and in the hourly refresh script. */
 export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const JUPITER = "https://lite-api.jup.ag/ultra/v1/order";
@@ -10,6 +10,8 @@ export type Leg = {
   route: string[];
   requestId: string | null;
   priceImpactPct: number | null;
+  /** When this answer arrived (ms). Buy and sell-back are two separate requests, so they have two times. */
+  at: number;
   /** Cost evidence, not an all-in executable cost estimate. Null means unknown. */
   costs: { minimumOutRaw: string | null; slippageBps: number | null; priceImpactPercent: number | null;
     feeBps: number | null; feeMint: string | null; walletCostsKnown: boolean;
@@ -72,6 +74,7 @@ export async function order(
         .map((r: any) => r?.swapInfo?.label)
         .filter(Boolean),
       requestId: j.requestId ?? null,
+      at: Date.now(),
       priceImpactPct: j.priceImpactPct != null ? Number(j.priceImpactPct) : null,
       costs: { minimumOutRaw: min, slippageBps: number(j.slippageBps),
         priceImpactPercent: number(j.priceImpact) ?? (number(j.priceImpactPct) === null ? null : Number(j.priceImpactPct) * 100),
@@ -101,7 +104,7 @@ export type BuyQuote = {
 /** Buys with `usd` USDC, then asks what selling the same tokens straight back would return. */
 export async function quoteBuy(v: Version, usd: number, o: Opts = {}): Promise<BuyQuote> {
   if (!Number.isFinite(usd) || usd <= 0 || !Number.isSafeInteger(Math.round(usd * 1e6))) throw new QuoteError("no-route", "invalid amount");
-  const multiplier = v.units ? unitScale(v.units) : 1;
+  const multiplier = v.units ? assertUnitsTradable(v.units) : 1;
   if (v.units && v.units.decimals !== v.dec) throw new QuoteError("no-route", "mint decimals mismatch");
   const buy = await order(USDC, v.mint, BigInt(Math.round(usd * 1e6)), o);
   const tokens = buy.outAmount / 10 ** v.dec * multiplier;
@@ -112,7 +115,7 @@ export async function quoteBuy(v: Version, usd: number, o: Opts = {}): Promise<B
     if (e instanceof QuoteError) sell = null;
     else throw e;
   }
-  if (v.units && unitScale(v.units) !== multiplier) throw new QuoteError("no-route", "mint units changed during quote");
+  if (v.units && assertUnitsTradable(v.units) !== multiplier) throw new QuoteError("no-route", "mint units changed during quote");
   const back = sell ? sell.outAmount / 1e6 : null;
   return {
     issuer: v.iss,
@@ -129,7 +132,7 @@ export async function quoteBuy(v: Version, usd: number, o: Opts = {}): Promise<B
 /** Sells `tokens` of an issuer's token for USDC. */
 export async function quoteSell(v: Version, tokens: number, o: Opts = {}) {
   if (!Number.isFinite(tokens) || tokens <= 0) throw new QuoteError("no-route", "invalid quantity");
-  const multiplier = v.units ? unitScale(v.units) : 1;
+  const multiplier = v.units ? assertUnitsTradable(v.units) : 1;
   if (v.units && v.units.decimals !== v.dec) throw new QuoteError("no-route", "mint decimals mismatch");
   const scaled = tokens / multiplier * 10 ** v.dec;
   if (!Number.isFinite(scaled) || scaled > Number.MAX_SAFE_INTEGER) throw new QuoteError("no-route", "quantity exceeds safe precision");

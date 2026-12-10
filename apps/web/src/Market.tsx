@@ -1,6 +1,6 @@
 import React, { useContext, useMemo, useState } from "react";
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronUp, ExternalLink } from "lucide-react";
-import { Lang, sp, useTx, cash, big, pct, ago, stamp, useNow, go, setQuery, IssuerName, type Route } from "./core";
+import { Lang, sp, useTx, cash, usd, big, pct, ago, stamp, useNow, go, setQuery, IssuerName, type Route } from "./core";
 import { useMarket, findStock, type Stock, type MarketData } from "./marketData";
 
 const SOLANA_ISSUERS = new Set(["xStocks", "Ondo", "Backpack", "Securitize"]);
@@ -28,6 +28,14 @@ function Overview({ route }: { route: Route }) {
   const tx = useTx(), en = useContext(Lang), m = useMarket();
   const sort = (["spot", "gap", "perp", "venues"].includes(route.q.get("sort") || "") ? route.q.get("sort") : "spot") as SortKey;
   const k = m.kpis;
+  // Spot volume split three ways over the same denominator: exchanges, onchain DEXs and issuer apps.
+  const mix = useMemo(() => {
+    const t = { cex: 0, dex: 0, issuer: 0 };
+    for (const s of m.stocks) for (const v of s.venues) t[v.kind] += v.vol;
+    const all = t.cex + t.dex + t.issuer;
+    return all ? { cex: (t.cex / all) * 100, dex: (t.dex / all) * 100, issuer: (t.issuer / all) * 100 } : null;
+  }, [m]);
+  const share = (x: number) => (x > 0 && x < 1 ? "<1" : Math.round(x).toString()) + "%";
   const rows = useMemo(() => {
     const val = (s: Stock) => (sort === "gap" ? (s.gap10k?.usd ?? -1) : sort === "perp" ? (s.spot ? s.perp / s.spot : -1) : sort === "venues" ? s.venues.length : s.spot);
     return [...m.stocks].sort((a, b) => val(b) - val(a));
@@ -48,12 +56,12 @@ function Overview({ route }: { route: Route }) {
 
       <div className="four-grid kpis">
         {[
-          [big(k.tokenCap, en), tx("股票和 ETF 代币总市值", "Stock and ETF token market cap"), tx(`CoinGecko 收录的 ${k.tokenCount} 个代币`, `${k.tokenCount} tokens tracked by CoinGecko`)],
+          [big(k.tokenCap, en), tx("股票和 ETF 代币总市值", "Stock and ETF token market cap"), tx(`CoinGecko 收录的 ${k.tokenCount} 只股票和 ETF，含各自的全部代币版本`, `${k.tokenCount} stocks and ETFs tracked by CoinGecko, all token versions included`)],
           ...(k.tokenVol
             ? [[big(k.tokenVol, en), tx("代币化股票 24 小时成交", "Tokenized stock 24h volume"), tx(`成交最多的 ${k.tokenVolCount} 个代币，交易所和链上合计`, `Top ${k.tokenVolCount} tokens, exchanges and onchain`)]]
             : []),
           [big(k.coveredVol, en), tx(`本站 ${m.stocks.length} 只股票 24 小时现货成交`, `24h spot volume, our ${m.stocks.length} stocks`), tx("所有交易所和链上合计", "All exchanges and chains")],
-          [k.coveredCexShare != null ? `${Math.round(k.coveredCexShare)} : ${100 - Math.round(k.coveredCexShare)}` : "—", tx("交易所 : 链上", "Exchanges : onchain"), tx(`同样是这 ${m.stocks.length} 只股票`, `Same ${m.stocks.length} stocks`)],
+          [mix ? share(mix.cex) : "—", tx("其中在交易所成交", "Of which on exchanges"), mix ? tx(`链上 ${share(mix.dex)}，发行方平台 ${share(mix.issuer)}`, `Onchain ${share(mix.dex)}, issuer apps ${share(mix.issuer)}`) : ""],
         ].map(([v, l, s]) => (
           <div className="card" key={l}>
             <small>{l}</small>
@@ -73,9 +81,9 @@ function Overview({ route }: { route: Route }) {
             <tr>
               <th>{tx("股票", "Stock")}</th>
               {head("spot", "24 小时现货成交", "24h spot volume")}
-              {head("venues", "交易场所", "Venues")}
+              {head("venues", "交易市场", "Markets")}
               <th className="n">{tx("Solana 发行方", "Solana issuers")}</th>
-              {head("gap", "$1 万选错多花", "Cost of picking wrong per $10K")}
+              {head("gap", "$1 万到手差值", "Gap per $10K")}
               {head("perp", "合约成交是现货的", "Perps vs. spot")}
               <th />
             </tr>
@@ -90,7 +98,7 @@ function Overview({ route }: { route: Route }) {
                 <td className="n num">{big(s.spot, en)}</td>
                 <td className="n num">{s.venues.length}</td>
                 <td className="n num">{s.versions.filter((v) => v.iss !== "Securitize").length}</td>
-                <td className="n num">{s.gap10k ? cash(s.gap10k.usd) : "—"}</td>
+                <td className="n num">{s.gap10k ? usd(s.gap10k.usd) : "—"}</td>
                 <td className="n num">{s.spot && s.perp ? `${(s.perp / s.spot).toFixed(1)}×` : "—"}</td>
                 <td className="n">
                   <a
@@ -111,8 +119,8 @@ function Overview({ route }: { route: Route }) {
         </table>
         <p className="source">
           {tx(
-            "“$1 万选错多花”只比较 Solana 上普通钱包能买、也能卖回来的发行方，用整点报价计算。“合约成交是现货的”是各交易所永续合约 24 小时成交额除以全部代币现货成交额。",
-            "“Cost of picking wrong” compares only Solana issuers an ordinary wallet can buy and sell back, using hourly quotes. “Perps vs. spot” is 24h perpetual volume divided by spot volume across all tokens.",
+            "“交易市场”：同一交易场所里，每个代币版本、每种计价币各算一个，所以不等于交易所家数。“$1 万到手差值”：同样花 $1 万，在符合本站规则的 Solana 发行方里，到手最多和最少相差的代币数，按参考价折成美元，用整点报价计算。“合约成交是现货的”：各交易所永续合约 24 小时成交额，除以这只股票全部代币的现货成交额。",
+            "“Markets”: each token version and quote currency on a venue counts once, so this is not the number of exchanges. “Gap per $10K”: for the same $10K, the difference in tokens received between the Solana issuers giving the most and the fewest, among those meeting this site's rules, valued at the reference price, from hourly quotes. “Perps vs. spot”: 24h perpetual volume divided by spot volume across all of the stock's tokens.",
           )}
         </p>
       </section>
@@ -171,9 +179,9 @@ function StockDetail({ stock }: { stock: Stock }) {
       <div className="four-grid kpis">
         {[
           [stock.ref ? cash(stock.ref, 2) : "—", tx("参考价", "Reference price"), stock.refSource === "perps" ? tx(`${stock.refVenues.join("、")} 永续合约，按成交量加权`, `${stock.refVenues.join(", ")} perpetuals, volume-weighted`) : tx("CoinGecko 综合价", "CoinGecko composite")],
-          [big(stock.spot, en), tx("24 小时现货成交", "24h spot volume"), tx(`${stock.venues.length} 个交易场所`, `${stock.venues.length} venues`)],
+          [big(stock.spot, en), tx("24 小时现货成交", "24h spot volume"), tx(`${stock.venues.length} 个交易市场`, `${stock.venues.length} markets`)],
           [stock.perp ? big(stock.perp, en) : "—", tx("24 小时合约成交", "24h perp volume"), stock.spot && stock.perp ? tx(`是现货的 ${(stock.perp / stock.spot).toFixed(1)} 倍`, `${(stock.perp / stock.spot).toFixed(1)}× spot`) : ""],
-          [stock.gap10k ? cash(stock.gap10k.usd) : "—", tx("$1 万选错多花", "Cost of picking wrong per $10K"), stock.gap10k ? tx(`${stock.gap10k.best} 最多，${stock.gap10k.worst} 最少`, `${stock.gap10k.best} most, ${stock.gap10k.worst} fewest`) : tx("可比的发行方不足两家", "Fewer than two comparable issuers")],
+          [stock.gap10k ? usd(stock.gap10k.usd) : "—", tx("$1 万到手差值", "Gap per $10K"), stock.gap10k ? tx(`${stock.gap10k.best} 最多，${stock.gap10k.worst} 最少，按参考价折算`, `${stock.gap10k.best} most, ${stock.gap10k.worst} fewest, at reference`) : tx("符合规则的发行方不足两家", "Fewer than two issuers meet the rules")],
         ].map(([v, l, s]) => (
           <div className="card" key={l}>
             <small>{l}</small>
@@ -204,8 +212,8 @@ export function VenueTable({ stock, compact = false }: { stock: Stock; compact?:
       <h3>{compact ? tx(`Solana 以外，${stock.tic} 在别处卖多少`, `Outside Solana: what ${stock.tic} sells for elsewhere`) : tx(`同一只 ${stock.tic}，全网各卖多少`, `The same ${stock.tic}, priced everywhere`)}</h3>
       <p className="source">
         {tx(
-          `各交易场所 24 小时内的最新成交价，${ref ? "和参考价比" : ""}。仅供参考，不是你下单时能拿到的价格；同一交易场所的多个池子合并成一行。`,
-          `Latest trade on each venue in the last 24h${ref ? ", against the reference price" : ""}. For reference only; not the price you would get. Several pools on one venue are merged into one row.`,
+          `每行是一个交易市场：交易场所、代币版本和计价币都相同。只有一个池子的行显示 24 小时内最新成交价；多个池子合并的行，价格按各池子成交量加权。${ref ? "右边和参考价比。" : ""}仅供参考，不是你下单时能拿到的价格。`,
+          `Each row is one market: the same venue, token version and quote currency. A row with one pool shows the latest trade in the last 24h; a row merging several pools shows their volume-weighted price.${ref ? " Compared with the reference price." : ""} For reference only; not the price you would get.`,
         )}
       </p>
       <table>
@@ -213,7 +221,7 @@ export function VenueTable({ stock, compact = false }: { stock: Stock; compact?:
           <tr>
             <th>{tx("交易场所", "Venue")}</th>
             <th>{tx("代币", "Token")}</th>
-            <th className="n">{tx("最新成交价", "Last price")}</th>
+            <th className="n">{tx("成交价", "Trade price")}</th>
             <th className="n">{tx("和参考价比", "Vs. reference")}</th>
             <th className="n">{tx("24 小时成交", "24h volume")}</th>
             <th className="n">{tx("买卖价差", "Spread")}</th>
@@ -229,7 +237,10 @@ export function VenueTable({ stock, compact = false }: { stock: Stock; compact?:
                   <span className={"chain-tag" + (v.chain === "Solana" ? " sol" : "")}>{v.kind === "cex" ? tx("交易所", "Exchange") : v.kind === "issuer" ? tx("发行方平台", "Issuer app") : v.chain}</span> {v.venue}
                   {v.pools > 1 && <small className="pools">{tx(`${v.pools} 个池子`, `${v.pools} pools`)}</small>}
                 </td>
-                <td>{v.token}</td>
+                <td>
+                  {v.token}
+                  {v.quote ? <small className="pools">{tx(`以 ${v.quote} 计价`, `in ${v.quote}`)}</small> : null}
+                </td>
                 <td className="n num">{cash(v.px, 2)}</td>
                 <td className="n num" style={{ color: dev == null ? undefined : dev < 0 ? "var(--cheaper)" : "var(--pricier)" }}>
                   {dev == null ? "—" : pct(dev)}

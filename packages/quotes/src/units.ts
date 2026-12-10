@@ -3,7 +3,7 @@ export type MintUnits = {
   decimals: number; multiplier: number; nextMultiplier: number; effectiveAt: number;
   checkedAt: string; slot: number;
 };
-export const UNIT_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+export const UNIT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export function parseMintUnits(account: any, slot: number, checkedAt: string): MintUnits {
   const info = account?.data?.parsed?.info;
   if (account?.data?.parsed?.type !== "mint" || !Number.isInteger(info?.decimals) || info.decimals < 0 || info.decimals > 18)
@@ -24,4 +24,15 @@ export function unitScale(u: MintUnits, now = Date.now()): number {
       !Number.isFinite(Date.parse(u.checkedAt)) || now - Date.parse(u.checkedAt) > UNIT_MAX_AGE_MS || Date.parse(u.checkedAt) > now + 60000)
     throw new Error("Mint units unavailable or stale");
   return now >= u.effectiveAt * 1000 ? u.nextMultiplier : u.multiplier;
+}
+
+/** Display conversions remain available; only new quotes/orders pause around known activations. */
+export const UNIT_ACTIVATION_PAUSE_MS = 15 * 60 * 1000;
+export function unitsTransition(u: MintUnits | undefined, now = Date.now()): boolean {
+  return !!u && Number.isFinite(u.effectiveAt) && u.effectiveAt > 0 && Math.abs(now - u.effectiveAt * 1000) <= UNIT_ACTIVATION_PAUSE_MS;
+}
+export function assertUnitsTradable(u: MintUnits, now = Date.now()): number {
+  const scale = unitScale(u, now);
+  if (unitsTransition(u, now)) throw new Error("Mint units activation in progress");
+  return scale;
 }

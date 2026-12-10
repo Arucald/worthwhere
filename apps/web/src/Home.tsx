@@ -1,9 +1,23 @@
 import React, { lazy, Suspense, useContext, useState } from "react";
 import { ArrowUpRight, ArrowRight, Radio, Search, ShieldCheck } from "lucide-react";
-import { colors, type Ranked } from "../../../packages/quotes/src/index";
-import { Lang, sp, useTx, cash, tokens, ago, useNow, go, IssuerName } from "./core";
-import { useMarket, findStock } from "./marketData";
-import { useQuotes, type QuoteRun } from "./live";
+import { colors, LIMITS, type Ranked } from "../../../packages/quotes/src/index";
+import { Lang, sp, useTx, cash, usd, tokens, ago, stamp, useNow, go, IssuerName } from "./core";
+import { useMarket, findStock, hourlyBasis } from "./marketData";
+import { useQuotes, type QuoteRun, type FailReason } from "./live";
+
+/** Short reason shown under an issuer that returned no quote. */
+export function failText(why: FailReason, tx: (z: string, e: string) => string) {
+  switch (why) {
+    case "timeout": return tx("5 秒内没有返回，已跳过", "No answer in 5 seconds, skipped");
+    case "no-route": return tx("这个金额找不到成交路径", "No route at this amount");
+    case "no-quote": return tx("Jupiter 这次没有给出报价", "Jupiter returned no quote this time");
+    case "limited": return tx("请求太频繁，稍等再单独重试", "Rate-limited. Retry this one in a moment");
+    case "units-transition": return tx("数量系数调整中，稍后再试", "Quantity multiplier is changing; try again shortly");
+    case "units": return tx("数量换算信息过期，暂不比较", "Quantity conversion is out of date, not compared");
+    default: return tx("没连上 Jupiter", "Couldn't reach Jupiter");
+  }
+}
+
 
 const Prism = lazy(() => import("./Prism"));
 const HERO_STOCKS = ["NVDA", "AAPL", "TSLA", "SPY"];
@@ -11,13 +25,17 @@ const HERO_AMOUNTS = [1000, 10000, 50000];
 
 export function verdictText(run: QuoteRun, tx: (z: string, e: string) => string) {
   const r = run.ranked;
-  if (!r.best) return tx("这一单没有能推荐的发行方", "No issuer can be recommended for this order");
-  if (!r.second) return tx(`只有 ${r.best.issuer} 能买，没有可比的报价`, `Only ${r.best.issuer} can fill this, nothing to compare`);
+  // Every verdict is about the issuers compared here under this site's rules, never the whole market.
+  if (!r.best)
+    return r.rows.length
+      ? tx("比较的几家都不符合推荐条件，这一单不推荐", "None of the issuers compared meets the rules, so nothing is recommended")
+      : tx("这一单没有能比较的报价", "No quotes to compare for this order");
+  if (!r.second) return tx(`只有 ${r.best.issuer} 符合比较条件，没有别家可比`, `Only ${r.best.issuer} meets the rules; nothing to compare it with`);
   if (r.close) {
-    const x = cash(Math.max(1, Math.ceil(r.spreadUsd ?? 0)));
-    return tx(`各家差不到 ${x}，选哪家都行`, `Less than ${x} apart. Any of them is fine.`);
+    const x = usd(Math.max(0.01, r.spreadUsd ?? 0));
+    return tx(`符合条件的几家相差不到 ${x}，选哪家差别不大`, `The eligible issuers are within ${x} of each other; the choice matters little`);
   }
-  return tx(`去 ${r.best.issuer}，比第二名多拿 ${cash(r.gapUsd ?? 0)}`, `Go with ${r.best.issuer}: ${cash(r.gapUsd ?? 0)} more than the runner-up`);
+  return tx(`${r.best.issuer} 到手最多，比第二名多约 ${usd(r.gapUsd ?? 0)}`, `${r.best.issuer} gets the most: about ${usd(r.gapUsd ?? 0)} more than the runner-up`);
 }
 
 /** One line that says where the numbers came from and how old they are. */
@@ -25,14 +43,17 @@ export function SourceLine({ run }: { run: QuoteRun | null }) {
   const tx = useTx(), en = useContext(Lang), now = useNow();
   const m = useMarket();
   if (!run) return null;
+  if (run.cause === "units-transition" || (run.status === "failed" && run.cause))
+    return <small className="source warn">{failText(run.cause, tx)}</small>;
   if (run.source === "live")
     return <small className="source">{tx(`Jupiter 实时报价 · ${ago(run.at, en, now)}`, `Live Jupiter quotes · ${ago(run.at, en, now)}`)}</small>;
   return (
     <small className="source warn">
-      {tx(
-        `暂时连不上 Jupiter，下面是 ${sp(ago(m.quotesAsOf, en, now))}的整点报价估算，不能下单`,
-        `Jupiter is unreachable. Showing estimates from the ${ago(m.quotesAsOf, en, now)} refresh; ordering is off`,
-      )}
+      {run.source === "snapshot"
+        ? tx(`没有拿到实时报价，下面是 ${sp(stamp(m.quotesAsOf, en))}的数据快照估算，只能看，不能下单`, `No live quotes. Showing estimates from the ${stamp(m.quotesAsOf, en)} data snapshot; view only, no ordering`)
+        : run.cause === "units"
+          ? tx(`代币数量换算信息过期，下面是 ${sp(ago(m.quotesAsOf, en, now))}的整点报价估算，不能下单`, `Token quantity conversion is out of date. Showing estimates from the ${ago(m.quotesAsOf, en, now)} refresh; ordering is off`)
+          : tx(`暂时连不上 Jupiter，下面是 ${sp(ago(m.quotesAsOf, en, now))}的整点报价估算，不能下单`, `Jupiter is unreachable. Showing estimates from the ${ago(m.quotesAsOf, en, now)} refresh; ordering is off`)}
     </small>
   );
 }
@@ -62,7 +83,7 @@ export function QuoteLog({ run, symbol, amount }: { run: QuoteRun | null; symbol
               {s.state === "waiting"
                 ? tx("询价中", "Quoting")
                 : s.state === "failed"
-                  ? tx("没有返回", "No answer")
+                  ? failText(s.why, tx)
                   : r?.reason === "whitelist"
                     ? tx("需白名单", "Whitelist only")
                     : r
@@ -162,7 +183,7 @@ export default function Home() {
             </p>
           )}
           <small className="source">
-            {tx(`买 $1 万时每枚的价格 · 整点报价，${ago(m.quotesAsOf, en, now)}`, `Price per token when buying $10K · hourly quotes, ${ago(m.quotesAsOf, en, now)}`)}
+            {tx(`买 $1 万时每枚的价格，${hourlyBasis(m, en, now)}`, `Price per token when buying $10K, ${hourlyBasis(m, en, now)}`)}
           </small>
         </div>
         <div className="price-map">
@@ -208,7 +229,7 @@ export default function Home() {
       <section className="home-section">
         <div className="section-heading">
           <h2>{tx("差价榜", "Biggest gaps")}</h2>
-          <small className="source">{tx(`每买 $1 万，选错发行方多花多少 · 整点报价，${ago(m.quotesAsOf, en, now)}`, `Cost of picking the wrong issuer per $10K · hourly quotes, ${ago(m.quotesAsOf, en, now)}`)}</small>
+          <small className={"source" + (m.mode === "live" ? "" : " warn")}>{tx(`同样花 $1 万，到手最多和最少的两家差多少，${hourlyBasis(m, en, now)}`, `Same $10K: the gap between the issuers giving the most and fewest tokens, ${hourlyBasis(m, en, now)}`)}</small>
         </div>
         <div className="card table-wrap">
           <table className="gap-table">
@@ -217,7 +238,7 @@ export default function Home() {
                 <th>{tx("股票", "Stock")}</th>
                 <th>{tx("到手最多", "Most tokens")}</th>
                 <th>{tx("到手最少", "Fewest tokens")}</th>
-                <th>{tx("选错多花", "Cost of picking wrong")}</th>
+                <th>{tx("到手差值", "Gap in tokens, at reference")}</th>
                 <th />
               </tr>
             </thead>
@@ -236,7 +257,7 @@ export default function Home() {
                   </td>
                   <td>
                     <div className="cost-bar">
-                      <b className="num">{cash(s.gap10k!.usd)}</b>
+                      <b className="num">{usd(s.gap10k!.usd)}</b>
                       <span style={{ width: Math.max(2, (s.gap10k!.usd / maxGap) * 130) }} />
                     </div>
                   </td>
@@ -251,7 +272,12 @@ export default function Home() {
             </tbody>
           </table>
         </div>
-        <p className="source">{tx("只比较普通钱包能买、也能卖回来的发行方。", "Only issuers an ordinary wallet can buy and sell back are compared.")}</p>
+        <p className="source">
+          {tx(
+            `到手差值是两家到手代币数之差，按参考价折成美元，不是重新询价算出的多花金额。只比较符合本站规则的发行方：不需白名单，拿得到卖回报价，往返报价差不超过 ${LIMITS.maxRoundTripPct}%，偏离参考价不超过 ${LIMITS.maxDeviationPct}%。你能不能买，以发行方对地区和账户的规定为准。`,
+            `The gap is the difference in tokens received, valued at the reference price; it is not a re-quoted extra cost. Only issuers that meet this site's rules are compared: no whitelist, a sell-back quote, a round-trip gap of at most ${LIMITS.maxRoundTripPct}% and at most ${LIMITS.maxDeviationPct}% from reference. Whether you can buy depends on each issuer's rules for your region and account.`,
+          )}
+        </p>
         <button className="text-link" onClick={() => go("/market")}>
           {tx(`看全部 ${m.stocks.length} 只`, `See all ${m.stocks.length}`)}
           <ArrowRight size={16} />

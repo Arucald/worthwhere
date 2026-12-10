@@ -1,8 +1,8 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ExternalLink, RotateCw } from "lucide-react";
-import { colors, LIMITS, unitScale, type Ranked } from "../../../packages/quotes/src/index";
-import { Lang, sp, useTx, cash, tokens, pct, ago, stamp, useNow, go, setQuery, IssuerName, type Route } from "./core";
-import { useMarket, findStock } from "./marketData";
+import { colors, LIMITS, unitScale, assertUnitsTradable, unitsTransition, type Ranked, type BuyQuote, type MintUnits } from "../../../packages/quotes/src/index";
+import { Lang, sp, useTx, cash, usd, tokens, pct, ago, stamp, useNow, go, setQuery, IssuerName, type Route } from "./core";
+import { useMarket, findStock, hourlyBasis } from "./marketData";
 import {
   useQuotes,
   retryIssuer,
@@ -13,13 +13,29 @@ import {
   QUOTE_TTL,
   MIN_AMOUNT,
   MAX_AMOUNT,
+  failReason,
+  type FailReason,
   type QuoteRun,
   type Holding,
 } from "./live";
-import { verdictText, SourceLine } from "./Home";
+import { verdictText, SourceLine, failText } from "./Home";
 import { VenueTable } from "./Market";
 
 const jupiterLink = (mint: string) => `https://jup.ag/swap/USDC-${mint}`;
+/** Each issuer's own page on who can hold and trade its tokens. */
+export const ISSUER_RULES: Record<string, string> = {
+  xStocks: "https://docs.xstocks.fi/docs/frequently-asked-questions",
+  Ondo: "https://ondo.finance/ondo-stocks",
+  Backpack: "https://wallet.backpack.exchange/tokenized-stocks",
+  Securitize: "https://securitize.io/investments/stocks",
+};
+/** Round-trip quote gap with its sign kept. A negative value is never presented as a gain. */
+function roundTrip(x: number, tx: (z: string, e: string) => string) {
+  return x < 0 ? tx(`${x.toFixed(2)}%（卖回报价略高，不是收益）`, `${x.toFixed(2)}% (sell-back quote slightly higher; not a gain)`) : `${x.toFixed(2)}%`;
+}
+const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour12: false });
+const routeName = (router: string, tx: (z: string, e: string) => string) =>
+  router === "jupiterz" ? tx("做市商报价", "market maker") : router ? tx("链上池子", "onchain pools") : "—";
 function parseAmount(s: string) {
   const n = Number(s.replace(/[$,\s]/g, ""));
   return Number.isFinite(n) && n >= MIN_AMOUNT && n <= MAX_AMOUNT ? Math.round(n * 100) / 100 : null;
@@ -86,7 +102,11 @@ function ReferenceCard({ symbol }: { symbol: string }) {
             ? tx("CoinGecko 对这只股票所有代币的综合价。", "CoinGecko's composite price across this stock's tokens.")
             : tx("暂时没有参考价，所以不会给出推荐。", "No reference price right now, so nothing is recommended.")}
       </p>
-      <small className="source">{tx(`CoinGecko · ${sp(ago(m.asOf, en, now))}更新`, `CoinGecko · updated ${ago(m.asOf, en, now)}`)}</small>
+      <small className="source">
+        {m.mode === "live"
+          ? tx(`CoinGecko · ${sp(ago(m.asOf, en, now))}更新`, `CoinGecko · updated ${ago(m.asOf, en, now)}`)
+          : tx(`CoinGecko · ${sp(stamp(m.asOf, en))}的数据快照`, `CoinGecko · snapshot from ${stamp(m.asOf, en)}`)}
+      </small>
     </div>
   );
 }
@@ -121,27 +141,35 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
   const selectedState = run?.issuers.find(s => s.issuer === chosen?.issuer);
   const selectedMultiplier = selectedState?.state === "ok" ? selectedState.quote.multiplier : null;
   let unitsValid = false;
-  try { unitsValid = selectedMultiplier === unitScale(findStock(m, symbol).versions.find(v => v.mint === chosen?.mint)?.units!, now); } catch {}
-  const stale = run ? now - run.at > QUOTE_TTL || (run.source === "live" && !unitsValid) : false;
+  try { unitsValid = selectedMultiplier === assertUnitsTradable(findStock(m, symbol).versions.find(v => v.mint === chosen?.mint)?.units!, now); } catch {}
+  const unitsOff = !!(run && run.source === "live" && chosen && !unitsValid);
+  const stale = run ? now - run.at > QUOTE_TTL || unitsOff : false;
   const changed = typed !== (run?.amount ?? null);
   const canOrder = !!(run && run.status === "done" && run.source === "live" && chosen && !stale && !changed && !receipt);
-  const blocked = typed === null
+  const transition = run?.cause === "units-transition" || unitsTransition(findStock(m, symbol).versions.find(v => v.mint === chosen?.mint)?.units, now);
+  const blocked = transition ? failText("units-transition", tx) : run?.status === "failed" && run.cause ? failText(run.cause, tx) : typed === null
     ? tx("先填一个有效金额", "Enter a valid amount first")
     : !run || run.status === "loading"
       ? tx("正在询价…", "Getting quotes…")
       : changed
         ? tx("金额改了，等新报价", "Amount changed, waiting for new quotes")
-        : run.source !== "live"
-          ? tx("现在拿不到实时报价，不能下单", "Live quotes are unavailable, so ordering is off")
-          : !chosen
-            ? tx("没有能推荐的发行方", "No issuer can be recommended")
-            : stale
-              ? tx("报价已过期，重新询价", "Quote expired, ask again")
-              : "";
+        : run.source === "snapshot"
+          ? tx("这是数据快照，只能看，不能下单", "This is a data snapshot: view only, no ordering")
+          : run.source !== "live"
+            ? (run.cause === "units" || run.cause === "units-transition")
+              ? tx("数量换算信息过期，暂不能下单", "Quantity conversion is out of date, ordering is off")
+              : tx("现在拿不到实时报价，不能下单", "Live quotes are unavailable, so ordering is off")
+            : !chosen
+              ? tx("这次没有符合比较条件的发行方", "No issuer meets the comparison rules this time")
+              : unitsOff
+                ? tx("数量换算信息过期，重新询价", "Quantity conversion is out of date, ask again")
+                : stale
+                  ? tx("报价已过期，重新询价", "Quote expired, ask again")
+                  : "";
   function confirm() {
     if (!canOrder || !run || !chosen || Date.now() - run.at >= QUOTE_TTL) return;
     const v = findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)!;
-    try { if (unitScale(v.units!) !== selectedMultiplier) return; } catch { return; }
+    try { if (assertUnitsTradable(v.units!) !== selectedMultiplier) return; } catch { return; }
     addHolding({ symbol, issuer: chosen.issuer, mint: chosen.mint, dec: v.dec, multiplier: selectedMultiplier!, tokens: chosen.shares, cost: run.amount });
     setReceipt({ issuer: chosen.issuer, tokens: chosen.shares, amount: run.amount, symbol });
   }
@@ -194,12 +222,20 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               <small className="source">
                 {run ? tx(`买 ${cash(run.amount)} ${symbol}，问了 ${run.issuers.length} 家`, `Buying ${cash(run.amount)} of ${symbol}, asked ${run.issuers.length} issuers`) : " "}
               </small>
-              <h2>{typed === null ? tx("先填一个有效金额，再比价", "Enter a valid amount to compare") : run?.status === "done" ? verdictText(run, tx) : run?.status === "failed" ? tx("这次一家都没有返回报价", "No issuer answered this time") : tx("正在询价…", "Getting quotes…")}</h2>
+              <h2>{typed === null ? tx("先填一个有效金额，再比价", "Enter a valid amount to compare") : run?.status === "done" ? verdictText(run, tx) : run?.status === "failed" ? (run.cause ? failText(run.cause, tx) : tx("这次一家都没有返回报价", "No issuer answered this time")) : tx("正在询价…", "Getting quotes…")}</h2>
             </div>
           </div>
           {typed === null ? null : run?.status === "failed" ? (
             <div className="empty">
-              <p>{tx("可能是网络或 Jupiter 一时太忙。你的金额和股票都还在，可以直接再问一次。", "The network or Jupiter may be busy. Your stock and amount are kept; you can ask again.")}</p>
+              <p>
+                {run.cause === "limited"
+                  ? tx("Jupiter 暂时限流了，等几秒再问。你的金额和股票都还在。", "Jupiter is rate-limiting for now. Wait a few seconds and ask again; your stock and amount are kept.")
+                  : run.cause === "units-transition"
+                    ? failText(run.cause, tx)
+                    : run.cause === "units"
+                    ? tx("代币的数量换算信息过期了，等数据更新后再问。你的金额和股票都还在。", "The tokens' quantity conversion is out of date. Ask again after the data updates; your stock and amount are kept.")
+                    : tx("可能是网络或 Jupiter 一时太忙。你的金额和股票都还在，可以直接再问一次。", "The network or Jupiter may be busy. Your stock and amount are kept; you can ask again.")}
+              </p>
               <button className="primary" onClick={() => setNonce((n) => n + 1)}>
                 {tx("重新询价", "Ask again")}
               </button>
@@ -210,7 +246,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                 <span />
                 <span>{tx("发行方", "Issuer")}</span>
                 <span className="n">{tx("到手", "You get")}</span>
-                <span className="n">{tx("比最多的少拿", "Less than the most")}</span>
+                <span className="n">{tx("少拿（按参考价）", "Fewer, at reference")}</span>
                 <span className="n">{tx("每枚价格", "Price per token")}</span>
               </div>
               {(run?.issuers ?? []).map((st) => {
@@ -225,29 +261,27 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                       <small>
                         {run?.source !== "live" && r
                           ? r.reason === "whitelist"
-                            ? tx("需白名单，普通钱包买不了", "Whitelist only, not for ordinary wallets")
-                            : r.reason
-                              ? tx("整点估算 · 不推荐", "Hourly estimate · not recommended")
-                              : tx("整点估算", "Hourly estimate")
+                            ? tx("需开户和白名单，本站不比较", "Needs an account and whitelist; not compared here")
+                            : run?.source === "snapshot"
+                              ? r.reason ? tx("快照估算，不推荐", "Snapshot estimate, not recommended") : tx("快照估算", "Snapshot estimate")
+                              : r.reason ? tx("整点估算，不推荐", "Hourly estimate, not recommended") : tx("整点估算", "Hourly estimate")
                           : st.state === "waiting"
                           ? tx("询价中", "Quoting")
                           : st.state === "failed"
-                            ? st.why === "no-route"
-                              ? tx("这个金额没有报价", "No quote at this amount")
-                              : tx("5 秒内没有返回，已跳过", "No answer in 5 seconds, skipped")
+                            ? failText(st.why, tx)
                             : r?.reason === "whitelist"
-                              ? tx("需白名单，普通钱包买不了", "Whitelist only, not for ordinary wallets")
+                              ? tx("需开户和白名单，本站不比较", "Needs an account and whitelist; not compared here")
                               : r?.reason === "exit-loss"
-                                ? tx(`马上卖回要少 ${r.roundTripPct!.toFixed(2)}%，不推荐`, `Selling back loses ${r.roundTripPct!.toFixed(2)}%, not recommended`)
+                                ? tx(`往返报价差 ${r.roundTripPct!.toFixed(2)}%，超过 ${LIMITS.maxRoundTripPct}%，不推荐`, `Round-trip quote gap ${r.roundTripPct!.toFixed(2)}%, over ${LIMITS.maxRoundTripPct}%; not recommended`)
                                 : r?.reason === "no-exit"
-                                  ? tx("拿不到卖回报价，不推荐", "No sell-back quote, not recommended")
+                                  ? tx("没拿到卖回报价，不推荐", "No sell-back quote, not recommended")
                                   : r?.reason === "deviation"
                                     ? tx(`比参考价${r.deviation! > 0 ? "贵" : "便宜"} ${Math.abs(r.deviation!).toFixed(1)}%，不推荐`, `${Math.abs(r.deviation!).toFixed(1)}% off the reference, not recommended`)
                                     : r?.reason === "no-reference"
                                       ? tx("暂时没有参考价", "No reference price")
                                       : r === ranked?.best
-                                        ? tx("推荐", "Recommended")
-                                        : tx("可以买", "Available")}
+                                        ? tx("到手最多", "Most tokens")
+                                        : tx("有报价", "Quoted")}
                       </small>
                       {st.state === "failed" && run && run.source === "live" && (
                         <button className="text-link small" onClick={async (e) => {
@@ -268,7 +302,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                         ) : (
                           <span className="loss">
                             <i style={{ width: `${Math.min(100, ((r.lossUsd ?? 0) / lossMax) * 100)}%`, background: colors[r.issuer] }} />
-                            <b className="num">{cash(r.lossUsd ?? 0)}</b>
+                            <b className="num">{usd(r.lossUsd ?? 0)}</b>
                           </span>
                         )
                       ) : (
@@ -280,6 +314,18 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                 );
               })}
             </div>
+          )}
+          {typed !== null && run && (
+            <p className="source">
+              {tx("“少拿”是同样花这笔钱，比到手最多的那家少拿的代币数，按参考价折成美元。", "“Fewer” is how many fewer tokens the same money gets than the top issuer, valued at the reference price.")}{tx("", " ")}
+              {tx("有报价只说明 Jupiter 能给出这笔兑换的价格，不代表你的地区和账户能买。各家规定：", "A quote only means Jupiter can price this swap, not that your region or account can buy. Issuer rules: ")}
+              {Object.entries(ISSUER_RULES).map(([iss, url], i, all) => (
+                <React.Fragment key={iss}>
+                  <a className="text-link inline" href={url} target="_blank" rel="noreferrer">{iss}</a>
+                  {i < all.length - 1 ? tx("、", ", ") : tx("。", ".")}
+                </React.Fragment>
+              ))}
+            </p>
           )}
         </section>
 
@@ -312,11 +358,12 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                 <dd className="num">{chosen ? `${tokens(chosen.shares)} ${tx("枚", "tokens")}` : "—"}</dd>
                 <dt>{tx("和参考价比", "Vs. reference")}</dt>
                 <dd className="num">{chosen?.deviation != null ? `${chosen.deviation < 0 ? tx("便宜", "cheaper by ") : tx("贵", "pricier by ")} ${Math.abs(chosen.deviation).toFixed(2)}%` : "—"}</dd>
-                <dt>{tx("马上卖回会少", "Selling straight back loses")}</dt>
-                <dd className="num">{chosen?.roundTripPct != null ? `${chosen.roundTripPct.toFixed(2)}%` : "—"}</dd>
+                <dt>{tx("往返报价差", "Round-trip quote gap")}</dt>
+                <dd className="num">{chosen?.roundTripPct != null ? roundTrip(chosen.roundTripPct, tx) : "—"}</dd>
                 <dt>{tx("报价时间", "Quoted")}</dt>
-                <dd>{run && run.status === "done" ? (run.source === "live" ? ago(run.at, en, now) : tx(`${stamp(m.quotesAsOf, en)} 整点估算`, `${stamp(m.quotesAsOf, en)} hourly estimate`)) : "—"}</dd>
+                <dd>{run && run.status === "done" ? (run.source === "live" ? ago(run.at, en, now) : run.source === "snapshot" ? tx(`${stamp(m.quotesAsOf, en)} 快照估算`, `${stamp(m.quotesAsOf, en)} snapshot estimate`) : tx(`${stamp(m.quotesAsOf, en)} 整点估算`, `${stamp(m.quotesAsOf, en)} hourly estimate`)) : "—"}</dd>
               </dl>
+              {selectedState?.state === "ok" && run?.source === "live" && <QuoteEvidence q={selectedState.quote} units={findStock(m, symbol).versions.find((v) => v.mint === chosen?.mint)?.units} />}
               {blocked && stale && !changed ? (
                 <button className="primary full" onClick={() => setNonce((n) => n + 1)}>
                   {blocked}
@@ -348,6 +395,58 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
   );
 }
 
+/** How the selected quote's numbers were made: two separate requests, the quantity conversion, and which costs are known. */
+function QuoteEvidence({ q, units }: { q: BuyQuote; units?: MintUnits }) {
+  const tx = useTx(), en = useContext(Lang);
+  const c = q.buy.costs;
+  const dec = units?.decimals ?? null;
+  const rawTokens = q.tokens / q.multiplier;
+  const minTokens = c.minimumOutRaw && dec != null && c.minimumOutRaw !== q.buy.outAmountRaw ? (Number(c.minimumOutRaw) / 10 ** dec) * q.multiplier : null;
+  return (
+    <details className="evidence">
+      <summary>{tx("这些数字怎么来的", "Where these numbers come from")}</summary>
+      <dl className="summary">
+        <dt>{tx("买入询价", "Buy quote")}</dt>
+        <dd>{`${clock(q.buy.at)} · ${routeName(q.buy.router, tx)}`}</dd>
+        <dt>{tx("卖回询价", "Sell-back quote")}</dt>
+        <dd>{q.sell ? `${clock(q.sell.at)} · ${routeName(q.sell.router, tx)}` : tx("没拿到", "None")}</dd>
+      </dl>
+      <p className="source">
+        {tx(
+          "往返报价差来自这两次各自独立的询价。买入并没有成交，卖回报价也不反映买完之后的池子，所以它不是实际损失，负数也不是收益。",
+          "The round-trip gap comes from these two separate quotes. The buy did not execute, and the sell-back quote does not reflect the pool after a buy, so it is not a realised loss, and a negative value is not a gain.",
+        )}
+      </p>
+      <dl className="summary">
+        <dt>{tx("数量换算", "Quantity")}</dt>
+        <dd className="num">{`${tokens(rawTokens)} × ${q.multiplier.toFixed(6)} = ${tokens(q.tokens)}`}</dd>
+        <dt>{tx("报价已包含", "Included in the quote")}</dt>
+        <dd>{c.feeBps != null ? tx(`Jupiter 交易费 ${(c.feeBps / 100).toFixed(2)}%`, `Jupiter fee ${(c.feeBps / 100).toFixed(2)}%`) : tx("接口没有返回费率", "No fee rate returned")}</dd>
+        <dt>{tx("钱包相关费用", "Wallet costs")}</dt>
+        <dd>
+          {c.walletCostsKnown
+            ? `${((c.signatureLamports ?? 0) + (c.priorityLamports ?? 0) + (c.rentLamports ?? 0)) / 1e9} SOL`
+            : tx("未知", "Unknown")}
+        </dd>
+        <dt>{tx("滑点容忍度", "Slippage tolerance")}</dt>
+        <dd>
+          {minTokens != null
+            ? tx(`${(c.slippageBps ?? 0) / 100}%，最低到手 ${tokens(minTokens)} 枚（接口阈值，不是承诺）`, `${(c.slippageBps ?? 0) / 100}%, minimum ${tokens(minTokens)} tokens (an API threshold, not a promise)`)
+            : tx("未设置", "Not set")}
+        </dd>
+        <dt>{tx("Jupiter 估算的价格影响", "Jupiter's price impact estimate")}</dt>
+        <dd className="num">{c.priceImpactPercent != null ? pct(c.priceImpactPercent) : "—"}</dd>
+      </dl>
+      <p className="source">
+        {tx(
+          `链上原始数量乘以发行方在 Solana 上设的数量系数，得到显示数量；系数随分红和拆股调整${units ? `，${sp(stamp(units.checkedAt, en))}核对` : ""}。当前询价没有连接钱包，也不生成交易，所以网络费、优先费和账户租金未知；真实下单前以钱包显示为准。`,
+          `The onchain raw amount times the issuer's Solana quantity multiplier gives the displayed amount; the multiplier changes with dividends and splits${units ? `, checked ${stamp(units.checkedAt, en)}` : ""}. This walletless quote does not build a transaction, so network, priority and rent costs are unknown; check your wallet before a real trade.`,
+        )}
+      </p>
+    </details>
+  );
+}
+
 function Details({ run, symbol, amount }: { run: QuoteRun | null; symbol: string; amount: number | null }) {
   const tx = useTx(), m = useMarket(), en = useContext(Lang), now = useNow();
   const s = findStock(m, symbol);
@@ -362,8 +461,9 @@ function Details({ run, symbol, amount }: { run: QuoteRun | null; symbol: string
               <th>{tx("发行方", "Issuer")}</th>
               <th className="n">{tx("每枚价格", "Price per token")}</th>
               <th className="n">{tx("到手", "You get")}</th>
-              <th className="n">{tx("马上卖回少多少", "Sell-back loss")}</th>
-              <th>{tx("成交方式", "Route")}</th>
+              <th className="n">{tx("往返报价差", "Round-trip gap")}</th>
+              <th className="n">{tx("数量系数", "Multiplier")}</th>
+              <th>{tx("报价来源（买 / 卖回）", "Quote source (buy / sell-back)")}</th>
               <th className="n">{tx("持币地址数", "Holders")}</th>
               <th>{tx("代币地址", "Token address")}</th>
             </tr>
@@ -377,7 +477,8 @@ function Details({ run, symbol, amount }: { run: QuoteRun | null; symbol: string
                 <td className="n num">{cash(r.price, 3)}</td>
                 <td className="n num">{tokens(r.shares)}</td>
                 <td className="n num">{r.roundTripPct != null ? r.roundTripPct.toFixed(2) + "%" : "—"}</td>
-                <td>{r.method ? (r.method === "jupiterz" ? tx("做市商报价", "Market maker") : tx("链上池子", "Onchain pools")) : "—"}</td>
+                <td className="n num">{typeof (r.raw as any)?.multiplier === "number" ? (r.raw as any).multiplier.toFixed(4) : "—"}</td>
+                <td>{r.method ? `${routeName(r.method, tx)} / ${routeName(String((r.raw as any)?.sell?.router ?? ""), tx)}` : tx("估算", "Estimate")}</td>
                 <td className="n num">{r.holders?.toLocaleString() ?? "—"}</td>
                 <td>
                   <a href={"https://solscan.io/token/" + r.mint} target="_blank" rel="noreferrer">
@@ -390,8 +491,8 @@ function Details({ run, symbol, amount }: { run: QuoteRun | null; symbol: string
         </table>
         <p className="source">
           {tx(
-            "“马上卖回少多少”：同一时刻，把买到的代币原样卖回 USDC 的报价，和花出去的金额相比。各家代币价格都贴近一股的价格，可以按一枚约等于一股理解，具体换算以发行方说明为准。",
-            "Sell-back loss: the quote for selling the same tokens back to USDC at the same moment, compared with what you paid. Each token trades close to one share's price; see the issuer for the exact ratio.",
+            "往返报价差：先问买入，再另问把同样数量卖回 USDC，两次报价和投入相比；不是成交后的实际损失。到手数量已按每个代币在 Solana 上的数量系数换算，系数随分红、拆股调整，所以每枚价格能和参考价比较。代币不是股票本身：持有人权利、赎回方式和地区限制各家不同，以发行方说明为准。",
+            "Round-trip gap: a buy quote, then a separate quote to sell the same amount back to USDC, compared with what you put in; not a realised loss. Token amounts use each token's Solana quantity multiplier, which changes with dividends and splits, so the price per token can be compared with the reference. A token is not the share itself: holder rights, redemption and regional limits differ by issuer; see each issuer's terms.",
           )}
         </p>
         <details>
@@ -420,7 +521,7 @@ function Details({ run, symbol, amount }: { run: QuoteRun | null; symbol: string
         <section className="card">
           <h3>{tx("金额变了，最优会换", "The best issuer changes with size")}</h3>
           <AmountChart symbol={symbol} amount={amount} />
-          <small className="source">{tx(`整点报价：$1K、$10K、$50K 三档，${ago(m.quotesAsOf, en, now)}`, `Hourly quotes at $1K, $10K and $50K, ${ago(m.quotesAsOf, en, now)}`)}</small>
+          <small className={"source" + (m.mode === "live" ? "" : " warn")}>{tx(`$1K、$10K、$50K 三档，${hourlyBasis(m, en, now)}`, `$1K, $10K and $50K, ${hourlyBasis(m, en, now)}`)}</small>
         </section>
       </div>
       <VenueTable stock={s} compact />
@@ -477,7 +578,7 @@ function Sell({ symbol }: { symbol: string }) {
       | { k: "idle" }
       | { k: "loading" }
       | { k: "ok"; key: string; at: number; usd: number; price: number; tokens: number }
-      | { k: "failed" }
+      | { k: "failed"; why: FailReason }
     >({ k: "idle" }),
     [receipt, setReceipt] = useState<null | { tokens: number; usd: number; issuer: string }>(null);
   const qty = h ? (text.trim() === "" ? h.tokens : Number(text)) : 0;
@@ -492,11 +593,11 @@ function Sell({ symbol }: { symbol: string }) {
     setState({ k: "loading" });
     const t = setTimeout(async () => {
       try {
-        unitScale(h.units!);
+        assertUnitsTradable(h.units!);
         const r = await quoteSell({ iss: h.issuer, mint: h.mint, dec: h.dec, units: h.units }, qty, { timeoutMs: 6000 });
         if (!off) setState({ k: "ok", key, at: Date.now(), usd: r.usd, price: r.price, tokens: r.tokens });
-      } catch {
-        if (!off) setState({ k: "failed" });
+      } catch (e) {
+        if (!off) setState({ k: "failed", why: failReason(e) });
       }
     }, 400);
     return () => {
@@ -505,7 +606,10 @@ function Sell({ symbol }: { symbol: string }) {
     };
   }, [key, nonce]);
   let sellUnitsValid = false;
-  try { sellUnitsValid = unitScale(h?.units!, now) === h?.multiplier; } catch {}
+  try { sellUnitsValid = assertUnitsTradable(h?.units!, now) === h?.multiplier; } catch {}
+  // Without valid units the holding is shown in raw onchain amounts and cannot be sold.
+  const unitsOk = (() => { try { unitScale(h?.units!, now); return true; } catch { return false; } })();
+  const sellTransition = unitsTransition(h?.units, now);
   const stale = state.k === "ok" && (now - state.at > QUOTE_TTL || !sellUnitsValid);
   const canSell = qtyOk && state.k === "ok" && state.key === key && !stale && !receipt;
   return (
@@ -521,7 +625,7 @@ function Sell({ symbol }: { symbol: string }) {
                 <select value={h?.id} onChange={(e) => (setId(e.target.value), setText(""), setReceipt(null))}>
                   {mine.map((x) => (
                     <option key={x.id} value={x.id}>
-                      {x.issuer} · {tokens(x.tokens)} {tx("枚", "tokens")}
+                      {x.issuer} · {tokens(x.tokens)} {tx("枚", "tokens")}{unitsOk ? "" : tx("（未换算）", " (not converted)")}
                     </option>
                   ))}
                 </select>
@@ -575,13 +679,19 @@ function Sell({ symbol }: { symbol: string }) {
                 <dt>{tx("卖出数量", "Tokens")}</dt>
                 <dd className="num">{qtyOk ? tokens(qty) : "—"}</dd>
                 <dt>{tx("预计收回", "You receive about")}</dt>
-                <dd className="num">{state.k === "ok" ? `${cash(state.usd, 2)} USDC` : state.k === "loading" ? tx("询价中", "Quoting") : state.k === "failed" ? tx("没拿到报价", "No quote") : "—"}</dd>
+                <dd className="num">{!unitsOk ? tx("数量换算信息过期", "Quantity conversion out of date") : state.k === "ok" ? `${cash(state.usd, 2)} USDC` : state.k === "loading" ? tx("询价中", "Quoting") : state.k === "failed" ? failText(state.why, tx) : "—"}</dd>
                 <dt>{tx("当初买入花了", "You paid")}</dt>
                 <dd className="num">{qtyOk ? cash((h.cost * qty) / h.tokens, 2) : "—"}</dd>
                 <dt>{tx("报价时间", "Quoted")}</dt>
                 <dd>{state.k === "ok" ? ago(state.at, en, now) : "—"}</dd>
               </dl>
-              {state.k === "failed" || stale ? (
+              {sellTransition ? (
+                <button className="primary full" disabled>{failText("units-transition", tx)}</button>
+              ) : !unitsOk ? (
+                <button className="primary full" disabled>
+                  {tx("数量换算信息过期，暂不能卖出", "Quantity conversion is out of date, selling is off")}
+                </button>
+              ) : state.k === "failed" || stale ? (
                 <button className="primary full" onClick={() => setNonce((n) => n + 1)}>
                   {stale ? tx("报价已过期，重新询价", "Quote expired, ask again") : tx("没拿到卖出报价，重新询价", "No sell quote, ask again")}
                 </button>
@@ -591,7 +701,7 @@ function Sell({ symbol }: { symbol: string }) {
                   disabled={!canSell}
                   onClick={() => {
                     if (!canSell || state.k !== "ok" || Date.now() - state.at >= QUOTE_TTL) return;
-                    try { if (unitScale(h.units!) !== h.multiplier) return; } catch { return; }
+                    try { if (assertUnitsTradable(h.units!) !== h.multiplier) return; } catch { return; }
                     reduceHolding(h.id, state.tokens / (h.multiplier ?? 1));
                     setReceipt({ tokens: state.tokens, usd: state.usd, issuer: h.issuer });
                     setText("");

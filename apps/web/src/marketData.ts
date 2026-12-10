@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import fallback from "../../../demo-data/market-fallback.json";
+import { ago, sp, stamp } from "./core";
 import { interpolate, type Quote, type MintUnits } from "../../../packages/quotes/src/index";
 
 export type Venue = {
@@ -12,6 +13,8 @@ export type Venue = {
   spread: number | null;
   pools: number;
   url: string | null;
+  /** Quote currency of the market (CoinGecko ticker target), when the refresh recorded it. */
+  quote?: string;
 };
 export type Version = {
   iss: string;
@@ -147,4 +150,14 @@ export function isMarketData(value: unknown): value is MarketData {
       Array.isArray(x.chains) && x.chains.every((v) => typeof v.name === "string" && finite(v.vol) && texts(v.dex)) &&
       Array.isArray(x.issuers) && x.issuers.every((v) => typeof v.name === "string" && finite(v.vol) && finite(v.share));
   } catch { return false; }
+}
+
+/**
+ * Where hourly numbers came from, in one phrase. Three sources exist on the site:
+ * live Jupiter quotes (said by SourceLine), the hourly refresh, and the bundled snapshot.
+ */
+export function hourlyBasis(m: MarketData, en: boolean, now = Date.now()) {
+  return m.mode === "live"
+    ? en ? `hourly quotes, ${ago(m.quotesAsOf, en, now)}` : `整点报价，${ago(m.quotesAsOf, en, now)}`
+    : en ? `snapshot from ${stamp(m.quotesAsOf, en)}, not current` : `${sp(stamp(m.quotesAsOf, en))}的数据快照，不是当前行情`;
 }

@@ -3,6 +3,7 @@ import {
   quoteBuy,
   quoteSell,
   unitScale,
+  assertUnitsTradable,
   type MintUnits,
   rankQuotes,
   QuoteError,
@@ -25,7 +26,23 @@ export function simMode(): "timeout" | "down" | null {
 export type IssuerState =
   | { issuer: string; state: "waiting" }
   | { issuer: string; state: "ok"; quote: BuyQuote; ms: number }
-  | { issuer: string; state: "failed"; why: "timeout" | "no-route" | "error"; ms: number };
+  | { issuer: string; state: "failed"; why: FailReason; ms: number };
+
+/**
+ * Why one issuer has no quote. Each reason gets its own short message on the page:
+ * timeout (no answer in time), no-route (Jupiter said there is no route), no-quote (Jupiter answered with an error),
+ * limited (HTTP 429), units (the token's quantity conversion is missing, stale or changed), error (network).
+ */
+export type FailReason = "timeout" | "no-route" | "no-quote" | "limited" | "units" | "units-transition" | "error";
+export function failReason(e: unknown): FailReason {
+  if (/mint units activation/i.test(String((e as Error)?.message))) return "units-transition";
+  if (!(e instanceof QuoteError)) return /mint units/i.test(String((e as Error)?.message)) ? "units" : "error";
+  if (/mint (units|decimals)/i.test(e.message)) return "units";
+  if (e.kind === "timeout") return "timeout";
+  if (e.kind === "no-route") return "no-route";
+  if (e.kind === "http") return /\b429\b/.test(e.message) ? "limited" : "no-quote";
+  return "error";
+}
 
 export type QuoteRun = {
   /** Unique per run; an order is bound to it. */
@@ -38,6 +55,8 @@ export type QuoteRun = {
   issuers: IssuerState[];
   at: number;
   ranked: ReturnType<typeof rankQuotes>;
+  /** Set when a fallback was shown because every issuer failed for the same reason (for example stale units). */
+  cause?: FailReason;
 };
 
 const cache = new Map<string, QuoteRun>();
@@ -95,8 +114,8 @@ export function useQuotes(market: MarketData, symbol: string, amount: number | n
           return [toQuote(s.quote, amount, stock.ref, v.holders, v.logo)];
         }),
       );
-    const push = (status: QuoteRun["status"], source: QuoteRun["source"] = "live", ranked = rank()) => {
-      const r: QuoteRun = { id, symbol, amount, status, source, issuers: states, at: started, ranked };
+    const push = (status: QuoteRun["status"], source: QuoteRun["source"] = "live", ranked = rank(), cause?: FailReason) => {
+      const r: QuoteRun = { id, symbol, amount, status, source, issuers: states, at: started, ranked, cause };
       if (!ctl.signal.aborted) setRun(r);
       return r;
     };
@@ -110,12 +129,12 @@ export function useQuotes(market: MarketData, symbol: string, amount: number | n
             if (sim === "down" || (sim === "timeout" && i === stock.versions.length - 1)) {
               await new Promise((r, j) => setTimeout(() => j(new QuoteError("timeout", "sim")), sim === "down" ? 1500 : 5000));
             }
-            unitScale(v.units!);
+            assertUnitsTradable(v.units!);
             const q = await quoteBuy({ iss: v.iss, mint: v.mint, dec: v.dec, units: v.units }, amount, { signal: ctl.signal, timeoutMs: 5000 });
             states = states.map((s) => (s.issuer === v.iss ? { issuer: v.iss, state: "ok", quote: q, ms: Date.now() - t0 } : s));
           } catch (e) {
             if (ctl.signal.aborted) return;
-            const why = e instanceof QuoteError ? (e.kind === "timeout" ? "timeout" : e.kind === "no-route" ? "no-route" : "error") : "error";
+            const why = failReason(e);
             states = states.map((s) => (s.issuer === v.iss ? { issuer: v.iss, state: "failed", why, ms: Date.now() - t0 } : s));
           }
           push("loading");
@@ -129,8 +148,10 @@ export function useQuotes(market: MarketData, symbol: string, amount: number | n
       }
       // Nothing reached us. In a real outage there is nothing to compare; the bucket estimate is shown only as a labelled fallback.
       const fallback = sim === "down" ? [] : bucketQuotes(market, symbol, amount);
-      if (fallback.length) push("done", market.mode === "live" ? "hourly" : "snapshot", rankQuotes(fallback));
-      else push("failed");
+      const whys = new Set(states.map((s) => (s.state === "failed" ? s.why : null)));
+      const cause = whys.size === 1 ? ([...whys][0] ?? undefined) : undefined;
+      if (fallback.length) push("done", market.mode === "live" ? "hourly" : "snapshot", rankQuotes(fallback), cause);
+      else push("failed", "live", rank(), cause);
     })();
     return () => ctl.abort();
   }, [market, symbol, amount, nonce]);
@@ -144,11 +165,11 @@ export async function retryIssuer(market: MarketData, run: QuoteRun, issuer: str
   const t0 = Date.now();
   let states = run.issuers;
   try {
-    unitScale(v.units!);
-    const q = await quoteBuy({ iss: v.iss, mint: v.mint, dec: v.dec, units: v.units }, run.amount, { timeoutMs: 6000 });
+    assertUnitsTradable(v.units!);
+    const q = await quoteBuy({ iss: v.iss, mint: v.mint, dec: v.dec, units: v.units }, run.amount, { timeoutMs: 5000 });
     states = states.map((s) => (s.issuer === issuer ? { issuer, state: "ok", quote: q, ms: Date.now() - t0 } : s));
   } catch (e) {
-    const why = e instanceof QuoteError && e.kind === "no-route" ? "no-route" : e instanceof QuoteError && e.kind === "timeout" ? "timeout" : "error";
+    const why = failReason(e);
     states = states.map((s) => (s.issuer === issuer ? { issuer, state: "failed", why, ms: Date.now() - t0 } : s));
   }
   const ranked = rankQuotes(

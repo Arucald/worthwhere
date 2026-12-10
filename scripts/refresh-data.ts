@@ -9,7 +9,9 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { quoteBuy, parseMintUnits, DECIMALS, RESTRICTED, LIMITS, classify, type Quote } from "../packages/quotes/src/index";
+import { quoteBuy, DECIMALS, RESTRICTED, LIMITS, classify, type Quote } from "../packages/quotes/src/index";
+
+import { refreshMintUnits } from "../packages/quotes/src/mint-refresh";
 
 const root = process.env.REPO_ROOT ?? join(dirname(fileURLToPath(import.meta.url)), "..");
 const registry = JSON.parse(readFileSync(join(root, "demo-data/stocks.json"), "utf8")) as Registry;
@@ -77,6 +79,10 @@ export function issuerOf(coinId: string): string {
 }
 const venueLabel = (name: string) =>
   name.replace(/\s*\((Base|BSC|Robinhood|CLMM|DLMM|CL|Solana)\)/g, "").replace("Aero Slipstream", "Aerodrome").replace(/^Aerodrome Slipstream \d+$/, "Aerodrome").trim();
+/** Readable quote currency; DEX tickers often give a contract address as the target. */
+const KNOWN_QUOTES: Record<string, string> = { "usd-coin": "USDC", tether: "USDT", solana: "SOL", "wrapped-solana": "SOL", ethereum: "ETH", weth: "ETH" };
+const quoteOf = (x: any) =>
+  /^[A-Z0-9]{2,10}$/i.test(String(x.target ?? "")) ? String(x.target).toUpperCase() : (KNOWN_QUOTES[x.target_coin_id] ?? "");
 const median = (xs: number[]) => {
   const s = xs.filter(Number.isFinite).sort((a, b) => a - b);
   return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null;
@@ -118,7 +124,7 @@ async function main() {
     for (const x of clean) {
       const key = [x.market.identifier, x.coin_id, x.target].join("|");
       const k = venueKind(x.market.name);
-      const v = venues.get(key) ?? { venue: venueLabel(x.market.name), kind: k.kind, chain: k.chain, token: issuerOf(x.coin_id), vol: 0, pv: 0, spreads: [] as number[], pools: 0, url: null as string | null };
+      const v = venues.get(key) ?? { venue: venueLabel(x.market.name), kind: k.kind, chain: k.chain, token: issuerOf(x.coin_id), quote: quoteOf(x), vol: 0, pv: 0, spreads: [] as number[], pools: 0, url: null as string | null };
       v.vol += x.converted_volume.usd;
       v.pv += x.converted_volume.usd * x.converted_last.usd;
       if (Number.isFinite(x.bid_ask_spread_percentage) && x.bid_ask_spread_percentage > 0) v.spreads.push(x.bid_ask_spread_percentage);
@@ -148,40 +154,23 @@ async function main() {
       id: s.id, tic: s.tic, cn: s.cn, en: s.en,
       ref, refSource: refPerps ? "perps" : ref ? "coingecko" : null, refVenues: perps.map((d) => d.market.replace(/ \(Futures\)| Futures/, "")),
       spot, perp: perpVol,
-      venues: [...venues.values()].map((v) => ({ venue: v.venue, kind: v.kind, chain: v.chain, token: v.token, px: v.pv / v.vol, vol: v.vol, spread: median(v.spreads), pools: v.pools, url: v.url })).sort((a, b) => b.vol - a.vol),
+      venues: [...venues.values()].map((v) => ({ venue: v.venue, kind: v.kind, chain: v.chain, token: v.token, quote: v.quote || undefined, px: v.pv / v.vol, vol: v.vol, spread: median(v.spreads), pools: v.pools, url: v.url })).sort((a, b) => b.vol - a.vol),
       versions: [] as any[],
       gap10k: null as any,
     });
   }
 
   // 5. Jupiter buckets for every Solana version: buy at $1K / $10K / $50K, and selling the same tokens straight back.
-  const decimals = new Map<string, number>();
   const allMints = registry.stocks.flatMap((s) => s.versions.map((v) => v.mint));
-  if (!OFFLINE)
-    for (let i = 0; i < allMints.length; i += 40) {
-      const res = await fetch("https://lite-api.jup.ag/tokens/v2/search?query=" + allMints.slice(i, i + 40).join(","), { signal: AbortSignal.timeout(10000) });
-      if (res.ok) for (const t of await res.json()) decimals.set(t.id, t.decimals);
-      await sleep(800);
-    }
-  // Read exact mint decimals and Scaled UI extensions on the server: the public RPC rejects browser CORS.
-  const units = new Map<string, ReturnType<typeof parseMintUnits>>();
-  if (!OFFLINE) {
-    const checkedAt = new Date().toISOString();
-    const res = await fetch("https://api.mainnet-beta.solana.com", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getMultipleAccounts", params: [allMints, { encoding: "jsonParsed", commitment: "confirmed" }] }), signal: AbortSignal.timeout(15000) });
-    if (!res.ok) throw new Error(`Mint metadata HTTP ${res.status}`);
-    const rpc: any = await res.json();
-    if (!Array.isArray(rpc.result?.value) || rpc.result.value.length !== allMints.length) throw new Error("Mint metadata incomplete");
-    for (let i = 0; i < allMints.length; i++) {
-      try { units.set(allMints[i], parseMintUnits(rpc.result.value[i], rpc.result.context.slot, checkedAt)); }
-      catch { console.warn(`Mint metadata unavailable or paused: ${allMints[i]}`); }
-    }
-  }
+  // Exact precision and multipliers come from mint accounts, not another optional provider request.
+  const metadata = OFFLINE ? { units: new Map(), warnings: [] } : await refreshMintUnits(allMints);
+  const units = metadata.units;
+  for (const warning of metadata.warnings) console.warn(warning);
   const quotesAsOf = new Date().toISOString();
   for (const [si, s] of registry.stocks.entries()) {
     const out = stocks[si];
     for (const v of s.versions) {
-      const dec = units.get(v.mint)?.decimals ?? decimals.get(v.mint) ?? v.dec ?? DECIMALS[v.iss] ?? 6;
+      const dec = units.get(v.mint)?.decimals ?? v.dec ?? DECIMALS[v.iss] ?? 6;
       const buy: (number | null)[] = [], rt: (number | null)[] = [];
       for (const usd of BUCKETS) {
         let q = null;
@@ -237,7 +226,7 @@ async function main() {
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, JSON.stringify(data));
   const missing = stocks.flatMap((s) => s.versions.filter((v: any) => v.buy.every((b: any) => b === null)).map((v: any) => `${s.tic}/${v.iss}`));
-  console.log(`market.json written: ${rwas.length} stock/ETF tokens, ${stocks.length} stocks, ${tokenRows.length} tokens for issuers.${missing.length ? " No Jupiter quotes for " + missing.join(", ") : ""}`);
+  console.log(`market.json written: ${rwas.length} stocks/ETFs with tokens, ${stocks.length} stocks, ${tokenRows.length} tokens for issuers.${missing.length ? " No Jupiter quotes for " + missing.join(", ") : ""}`);
 }
 main().catch((e) => {
   console.error("refresh failed:", e.message);
