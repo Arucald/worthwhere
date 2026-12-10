@@ -93,3 +93,16 @@ The preview is a standalone static build on GitHub Pages with no connection to a
 ## Status
 
 Demo video and final screenshots will be linked here. License to be confirmed by the owner.
+
+## Stock price check
+
+The "fair price" check compares the chosen token's quote with the listed stock itself:
+
+- US market open: trade.xyz's oracle price on Hyperliquid (`api.hyperliquid.xyz`, keyless, read in the browser). On Dec 10, 2026 it matched Yahoo's Nasdaq/NYSE price within 0.1% for all 11 covered stocks. SPY and QQQ have no feed and use the hourly price with its time shown.
+- US market closed: the last regular-session price from Yahoo, collected by the hourly refresh (`stock` in `data/market.json`).
+
+Ranking is unchanged and still uses the reference price. Pyth's Hermes API was considered but needs a paid key since Aug 26, 2026.
+
+## Simulated portfolio
+
+`#/portfolio` lists simulated buys (kept in this browser only) and values each one at a live Jupiter sell quote. Trading is simulated for the contest; a wallet-connected build would fill the same picks on Jupiter.

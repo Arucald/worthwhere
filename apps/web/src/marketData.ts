@@ -42,6 +42,8 @@ export type Stock = {
   venues: Venue[];
   versions: Version[];
   gap10k: { best: string; worst: string; usd: number } | null;
+  /** The listed stock's last regular-session price (Yahoo), collected by the hourly refresh. */
+  stock?: { px: number; at: string; exchange?: string } | null;
 };
 export type MarketData = {
   asOf: string;

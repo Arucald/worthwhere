@@ -1,7 +1,9 @@
 import React from "react";
 import { AlertTriangle, Check, Loader2, Minus } from "lucide-react";
 import { RESTRICTED, type Ranked, type rankQuotes } from "../../../packages/quotes/src/index";
-import { useTx, usd, tokens } from "./core";
+import { useContext } from "react";
+import { Lang, useTx, usd, tokens, cash, stamp } from "./core";
+import { useStockPrice, venueName } from "./stockPrice";
 import { useMarket, findStock } from "./marketData";
 import { useLookalikes } from "./lookalikes";
 
@@ -24,8 +26,9 @@ export function Checklist({ symbol, res, chosen, shown = 4, compact = false }: {
   shown?: number;
   compact?: boolean;
 }) {
-  const tx = useTx(), m = useMarket();
+  const tx = useTx(), m = useMarket(), en = useContext(Lang);
   const s = findStock(m, symbol);
+  const sp = useStockPrice(s);
   const look = useLookalikes(s.tic, s.versions.map((v) => v.mint));
   const open = s.versions.filter((v) => !RESTRICTED.has(v.iss));
   const pick = chosen ?? res?.best ?? null;
@@ -66,6 +69,26 @@ export function Checklist({ symbol, res, chosen, shown = 4, compact = false }: {
     });
   }
 
+  if (sp) {
+    const venue = venueName(sp.venue, en);
+    const dev = pick ? (pick.price / sp.px - 1) * 100 : null;
+    const limit = sp.kind === "close" ? 3 : WARN_PCT;
+    const clock = new Date(sp.at).toLocaleTimeString(en ? "en-US" : "zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+    const where = sp.kind === "live"
+      ? tx(`${venue}现价 ${cash(sp.px, 2)}，实时。`, `${venue} price now ${cash(sp.px, 2)}.`)
+      : sp.kind === "hourly"
+        ? tx(`${venue} ${clock} 的价格 ${cash(sp.px, 2)}，不是此刻的。`, `${venue} price at ${clock}: ${cash(sp.px, 2)}, not this moment.`)
+        : tx(`美股休市中，${venue}上个收盘价 ${cash(sp.px, 2)}（${stamp(sp.at, en)}）。休市时链上价格会先反映新消息，差一些是常事。`, `US market closed. Last ${venue} close ${cash(sp.px, 2)} (${stamp(sp.at, en)}). Onchain prices move with news while the market is shut.`);
+    rows.push({
+      key: "price",
+      label: tx("价格公道", "Fair price"),
+      value: dev == null ? "—" : sp.kind === "close"
+        ? dev >= 0 ? tx(`比收盘价高 ${dev.toFixed(2)}%`, `${dev.toFixed(2)}% above the close`) : tx(`比收盘价低 ${Math.abs(dev).toFixed(2)}%`, `${Math.abs(dev).toFixed(2)}% below the close`)
+        : dev >= 0 ? tx(`比正股贵 ${dev.toFixed(2)}%`, `${dev.toFixed(2)}% above the stock`) : tx(`比正股便宜 ${Math.abs(dev).toFixed(2)}%`, `${Math.abs(dev).toFixed(2)}% below the stock`),
+      note: dev == null ? undefined : <>{where}{dev >= limit && sp.kind !== "close" ? tx("贵得多，不急的话可以等等再买。", " That's a lot; if it can wait, wait.") : ""}</>,
+      state: !res ? "wait" : dev == null ? "none" : dev >= limit ? "warn" : "ok",
+    });
+  } else {
   const dev = pick?.deviation ?? null;
   rows.push({
     key: "price",
@@ -74,6 +97,8 @@ export function Checklist({ symbol, res, chosen, shown = 4, compact = false }: {
     note: dev == null ? undefined : dev >= WARN_PCT ? tx("比平常贵，不急的话可以等等再买。", "Pricier than usual. If it can wait, wait.") : tx("在正常范围内。", "Within the normal range."),
     state: !res ? "wait" : dev == null ? "none" : dev >= WARN_PCT ? "warn" : "ok",
   });
+
+  }
 
   const rt = pick?.roundTripPct ?? null;
   rows.push({

@@ -99,6 +99,28 @@ async function pages(path: string, max: number, per = 250) {
   return all;
 }
 
+/** Last regular-session price of each listed stock, from Yahoo's public chart service. Missing on any error. */
+async function stockPrices(tics: string[]) {
+  const out = new Map<string, { px: number; at: string; exchange: string }>();
+  if (OFFLINE) return out;
+  try {
+    const r = await fetch(`https://query1.finance.yahoo.com/v7/finance/spark?symbols=${tics.join(",")}&range=1d&interval=5m`, {
+      headers: { "user-agent": "Mozilla/5.0 (worthwhere refresh)" },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j: any = await r.json();
+    for (const x of j?.spark?.result ?? []) {
+      const m = x?.response?.[0]?.meta;
+      const px = Number(m?.regularMarketPrice), t = Number(m?.regularMarketTime);
+      if (typeof x?.symbol === "string" && px > 0 && t > 0) out.set(x.symbol, { px, at: new Date(t * 1000).toISOString(), exchange: String(m.fullExchangeName ?? m.exchangeName ?? "") });
+    }
+  } catch (e: any) {
+    console.warn("stock prices unavailable:", e?.message);
+  }
+  return out;
+}
+
 async function main() {
   const startedAt = new Date().toISOString();
   // 1. Every stock and ETF token CoinGecko tracks.
@@ -157,6 +179,7 @@ async function main() {
       venues: [...venues.values()].map((v) => ({ venue: v.venue, kind: v.kind, chain: v.chain, token: v.token, quote: v.quote || undefined, px: v.pv / v.vol, vol: v.vol, spread: median(v.spreads), pools: v.pools, url: v.url })).sort((a, b) => b.vol - a.vol),
       versions: [] as any[],
       gap10k: null as any,
+      stock: null as { px: number; at: string; exchange: string } | null,
     });
   }
 
@@ -167,6 +190,8 @@ async function main() {
   const units = metadata.units;
   for (const warning of metadata.warnings) console.warn(warning);
   const quotesAsOf = new Date().toISOString();
+  const listed = await stockPrices(registry.stocks.map((s) => s.tic));
+  for (const [si, s] of registry.stocks.entries()) stocks[si].stock = listed.get(s.tic) ?? null;
   for (const [si, s] of registry.stocks.entries()) {
     const out = stocks[si];
     for (const v of s.versions) {

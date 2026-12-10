@@ -194,7 +194,9 @@ export async function retryIssuer(market: MarketData, run: QuoteRun, issuer: str
 }
 
 /* ---------- simulated holdings ---------- */
-export type Holding = { id: string; symbol: string; issuer: string; mint: string; dec: number; tokens: number; cost: number; at: number; units?: MintUnits; multiplier?: number };
+export type Holding = { id: string; symbol: string; issuer: string; mint: string; dec: number; tokens: number; cost: number; at: number; units?: MintUnits; multiplier?: number;
+  /** Dollars more than the worst quoted issuer would have given, summed over buys; worstIssuer is the last one compared. */
+  edgeUsd?: number; worstIssuer?: string };
 const KEY = "ww-holdings";
 export function readHoldings(): Holding[] {
   try {
@@ -223,6 +225,8 @@ export function addHolding(input: Omit<Holding, "id" | "at">) {
   if (same) {
     same.tokens = Math.round((same.tokens + h.tokens) * 10 ** same.dec) / 10 ** same.dec;
     same.cost += h.cost;
+    same.edgeUsd = (same.edgeUsd ?? 0) + (h.edgeUsd ?? 0);
+    if (h.worstIssuer) same.worstIssuer = h.worstIssuer;
     same.at = Date.now();
   } else all.push({ ...h, id: `${h.symbol}-${h.issuer}`, at: Date.now() });
   writeHoldings(all);
@@ -233,7 +237,7 @@ export function reduceHolding(id: string, sold: number) {
       .map((h) => {
         if (h.id !== id) return h;
         const remaining = Math.max(0, Math.round((h.tokens - sold) * 10 ** h.dec)) / 10 ** h.dec;
-        return { ...h, cost: h.cost * remaining / h.tokens, tokens: remaining };
+        return { ...h, cost: h.cost * remaining / h.tokens, edgeUsd: h.edgeUsd != null ? h.edgeUsd * remaining / h.tokens : undefined, tokens: remaining };
       })
       .filter((h) => h.tokens > 0),
   );

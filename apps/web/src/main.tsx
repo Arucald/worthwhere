@@ -11,6 +11,7 @@ import "./styles.css";
 const Trade = lazy(() => import("./Trade"));
 const Market = lazy(() => import("./Market"));
 const Agent = lazy(() => import("./Agent"));
+const Portfolio = lazy(() => import("./Portfolio"));
 
 function App() {
   const [english, setEnglish] = useState(initialLanguage);
@@ -47,6 +48,7 @@ function App() {
               {[
                 ["/trade", "比价交易", "Compare & trade"],
                 ["/market", "全市场看板", "Market dashboard"],
+                ["/portfolio", "模拟持仓", "Portfolio"],
                 ["/agent", "接入 AI Agent", "For AI agents"],
               ].map(([to, z, e]) => (
                 <a href={"#" + to} className={page === to ? "active" : ""} aria-current={page === to ? "page" : undefined} onClick={(ev) => (ev.preventDefault(), go(to))} key={to}>
@@ -77,6 +79,8 @@ function App() {
               <Trade route={route} />
             ) : page === "/market" ? (
               <Market route={route} />
+            ) : page === "/portfolio" ? (
+              <Portfolio />
             ) : page === "/agent" ? (
               <Agent />
             ) : (
@@ -89,7 +93,7 @@ function App() {
           </Suspense>
           <footer>
             <span>{tx("哪里值得买 Worthwhere", "Worthwhere")}</span>
-            <span>{tx("报价来自 Jupiter，市场数据来自 CoinGecko。现在是模拟交易，不动用任何资金。", "Quotes from Jupiter, market data from CoinGecko. Trading is simulated; no funds move.")}</span>
+            <span>{tx("报价来自 Jupiter，美股价格来自 trade.xyz 与 Yahoo，市场数据来自 CoinGecko。为了参赛只做模拟交易，不动用任何资金。", "Quotes from Jupiter, stock prices from trade.xyz and Yahoo, market data from CoinGecko. Simulated for the contest; no funds move.")}</span>
           </footer>
         </div>
         {wallet && (
@@ -98,8 +102,8 @@ function App() {
             <h2>{tx("现在是模拟交易", "Trading is simulated")}</h2>
             <p>
               {tx(
-                "这个版本还没有接入真实网络，不会连接你的钱包，也不会动用任何资金。报价是实时的，下单是模拟的。",
-                "This version is not connected to the live network. It will not connect your wallet or move any funds. Quotes are live; orders are simulated.",
+                "为了参赛，这一版只做模拟交易，不会连接你的钱包，也不会动用任何资金。报价和推荐都是实时、真实的；正式版接上 Solana 钱包，就能按同样的推荐直接在 Jupiter 成交。",
+                "For the contest this build only simulates: it won't connect your wallet or move funds. Quotes and picks are live and real; a version with a Solana wallet would fill the same picks on Jupiter.",
               )}
             </p>
             <button className="primary" onClick={() => setWallet(false)}>

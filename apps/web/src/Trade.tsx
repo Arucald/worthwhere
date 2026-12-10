@@ -158,7 +158,9 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
     if (!canOrder || !run || !chosen || Date.now() - run.at >= QUOTE_TTL) return;
     const v = findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)!;
     try { if (assertUnitsTradable(v.units!) !== selectedMultiplier) return; } catch { return; }
-    addHolding({ symbol, issuer: chosen.issuer, mint: chosen.mint, dec: v.dec, multiplier: selectedMultiplier!, tokens: chosen.shares, cost: run.amount });
+    const worst = ranked?.worst && ranked.worst !== chosen && ranked.worst.shares < chosen.shares ? ranked.worst : null;
+    addHolding({ symbol, issuer: chosen.issuer, mint: chosen.mint, dec: v.dec, multiplier: selectedMultiplier!, tokens: chosen.shares, cost: run.amount,
+      edgeUsd: worst ? (chosen.shares - worst.shares) * (chosen.reference ?? chosen.price) : 0, worstIssuer: worst?.issuer });
     setReceipt({ issuer: chosen.issuer, tokens: chosen.shares, amount: run.amount, symbol });
   }
   const v = ranked ? verdict(ranked, tx) : null;
@@ -224,8 +226,9 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
             <>
               <Check size={28} />
               <h2>{tx(`已模拟买入 ${tokens(receipt.tokens)} 枚 ${receipt.symbol}（${receipt.issuer}）`, `Simulated buy: ${tokens(receipt.tokens)} ${receipt.symbol} from ${receipt.issuer}`)}</h2>
-              <p>{tx(`记作花了 ${cash(receipt.amount)}。没有花真钱，也没有上链，可以去“卖出”里试着卖掉。`, `Recorded as ${cash(receipt.amount)} spent. No real money and nothing onchain; try selling it under Sell.`)}</p>
+              <p>{tx(`记作花了 ${cash(receipt.amount)}，已经放进你的模拟持仓，之后按实时报价算现在值多少。比赛版只做模拟，没有花真钱，也没有上链。`, `Recorded as ${cash(receipt.amount)} and added to your simulated portfolio, valued at live quotes from now on. This contest build only simulates: no real money, nothing onchain.`)}</p>
               <div className="actions">
+                <button className="primary" onClick={() => go("/portfolio")}>{tx("看我的持仓", "See my portfolio")}</button>
                 <button onClick={() => (setReceipt(null), manual())}>{tx("再比一笔", "Compare another")}</button>
                 <button onClick={() => (setQuery({ side: "sell" }), dispatchEvent(new Event("ww:route")))}>{tx("去卖出", "Go to sell")}</button>
               </div>
@@ -291,7 +294,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                 )}
                 <p className="source">
                   {quotedAgo !== null && <>{tx(`报价 ${quotedAgo} 秒前，30 秒一过会自动刷新`, `Quoted ${quotedAgo}s ago; refreshes by itself after 30 seconds`)}<br /></>}
-                  {tx("不连钱包，不花真钱。", "No wallet, no real money. ")}
+                  {tx("比赛版只做模拟，不连钱包、不花钱；正式版接上钱包，就能按这个推荐直接成交。", "The contest build only simulates; a wallet-connected version would fill this same pick for real. ")}
                   {chosen && <a className="text-link inline" href={jupiterLink(chosen.mint)} target="_blank" rel="noreferrer">{tx("想真买，去 Jupiter 自己下单", "To buy for real, trade on Jupiter yourself")}</a>}
                 </p>
               </div>
