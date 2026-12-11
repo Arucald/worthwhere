@@ -134,7 +134,7 @@ function Ticker() {
       <b className="num">{x.sym}</b>
       <span className="num">${x.px.toFixed(2)}</span>
       <Delta v={x.chg} />
-      {x.prem != null && <small className="num">{en ? "vs stock " : "比正股 "}{x.prem > 0 ? "+" : ""}{x.prem.toFixed(2)}%</small>}
+      {x.prem != null && <small className="num">{en ? "vs stock " : "比正股 "}{x.prem > 0 ? "+" : "−"}{Math.abs(x.prem).toFixed(2)}%</small>}
     </a>
   ));
   return (

@@ -20,7 +20,7 @@ function rowsOf(m: MarketData): Row[] {
   });
 }
 function totals(m: MarketData, rows: Row[]) {
-  if (m.solana) return m.solana;
+  if (m.solana) return { ...m.solana, tokens: rows.length };
   const vs = rows.map((r) => r.v);
   return { tokens: vs.length, liq: vs.reduce((a, v) => a + (v.liq ?? 0), 0), vol24: vs.reduce((a, v) => a + (v.vol24 ?? 0), 0),
     venues: new Set(vs.flatMap((v) => (v.pools ?? []).map((p) => p.name))).size, pools: vs.reduce((a, v) => a + (v.pools ?? []).reduce((b, p) => b + p.pools, 0), 0) };
@@ -80,7 +80,7 @@ function heatColor(v: number | null, metric: "chg" | "prem") {
   // For price change, up is green. For the premium over the stock, pricier is red (you pay more), cheaper is green.
   const good = metric === "chg" ? v >= 0 : v <= 0;
   const k = Math.min(1, Math.abs(v) / cap);
-  return `color-mix(in srgb, ${good ? "#1fb57a" : "#e5484d"} ${Math.round(18 + k * 62)}%, #141923)`;
+  return `color-mix(in srgb, ${good ? "#18c483" : "#f0444f"} ${Math.round(30 + k * 62)}%, #121620)`;
 }
 
 function Heatmap({ rows, metric, onMetric }: { rows: Row[]; metric: "chg" | "prem"; onMetric: (x: "chg" | "prem") => void }) {
@@ -166,7 +166,7 @@ function TokenTable({ rows, expand }: { rows: Row[]; expand: boolean }) {
                   <tr style={issuerVar(r.v.iss)}>
                     <td><span className="tok-cell"><TokenIcon mint={r.v.mint} issuer={r.v.iss} size={26} /><span><b className="num">{r.v.sym}</b><small>{r.v.iss}</small></span></span></td>
                     <td className="n num">{r.px ? cash(r.px, 2) : "—"}{r.viaMM && <small className="mm">{tx("做市商", "MM")}</small>}</td>
-                    <td className="n"><Delta v={r.prem} invert /></td>
+                    <td className="n"><Delta v={r.prem} invert signed /></td>
                     <td className="n"><Delta v={r.v.chg24} /></td>
                     <td><Spark data={r.v.spark} /></td>
                     <td className="n num">{r.v.liq ? big(r.v.liq, en) : "—"}</td>
@@ -178,7 +178,7 @@ function TokenTable({ rows, expand }: { rows: Row[]; expand: boolean }) {
                     <tr key={r.v.mint + p.dex} className="pool-row">
                       <td><span className="pool-name">{p.name}{p.pools > 1 ? tx(` · ${p.pools} 个池子`, ` · ${p.pools} pools`) : ""}</span></td>
                       <td className="n num">{cash(p.px, 2)}</td>
-                      <td className="n"><Delta v={s.stock?.px ? (p.px / s.stock.px - 1) * 100 : null} invert /></td>
+                      <td className="n"><Delta v={s.stock?.px ? (p.px / s.stock.px - 1) * 100 : null} invert signed /></td>
                       <td className="n"><Delta v={p.chg} /></td>
                       <td />
                       <td className="n num">{big(p.liq, en)}</td>

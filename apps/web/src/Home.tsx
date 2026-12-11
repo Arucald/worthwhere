@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { ArrowLeftRight, ShieldCheck, Wallet } from "lucide-react";
 import { rankQuotes, RESTRICTED } from "../../../packages/quotes/src/index";
-import { Lang, useTx, cash, usd, big, tokens, useNow, go, IssuerMark, StockMark, TokenIcon, issuerVar, Count, useSeen } from "./core";
+import { Lang, useTx, cash, usd, big, tokens, useNow, go, IssuerMark, StockMark, TokenIcon, issuerVar, Count, useSeen, Spark, Delta } from "./core";
 import { useMarket, findStock, bucketQuotes, quoteTime, type MarketData } from "./marketData";
 import { useQuotes, MIN_AMOUNT, MAX_AMOUNT } from "./live";
 import { verdict, rowTag, reasonText, SourceLine } from "./verdicts";
@@ -62,8 +62,8 @@ export default function Home() {
           </h1>
           <p className="intro">
             {tx(
-              "苹果、英伟达、标普 500 都有了链上版本：用 USDC 就能买，几十美元起，美股休市也照样成交。同一只股票有好几家机构在发，还混着冒名的代币；我们只列正版，替你问遍每一家。",
-              "Apple, Nvidia and the S&P 500 now trade onchain: buy with USDC, from a few dollars, even when Wall Street is closed. Several firms issue each stock and lookalikes borrow the names; we list only the real ones and ask every issuer for you.",
+              "苹果、英伟达、标普 500 都有了链上版本：用 USDC 就能买，几十美元起，美股休市也照样成交。同一只股票有好几家机构在发，又分散在好几个交易池里，还混着冒名的代币。我们只列正版，替你问遍每一家、每个池子。",
+              "Apple, Nvidia and the S&P 500 now trade onchain: buy with USDC, from a few dollars, even when Wall Street is closed. Several firms issue each stock, each trades in several pools, and lookalikes borrow the names; we list only the real ones and ask every issuer and every pool for you.",
             )}
           </p>
           <div className="example card">
@@ -257,6 +257,7 @@ function Versions() {
             <div className={"card" + (devs[i] === hi && hi >= 1 ? " warn" : "")} key={r.issuer} style={issuerVar(r.issuer)}>
               <p><TokenIcon mint={r.mint} issuer={r.issuer} size={28} />{r.issuer}<small className="num">{sym(r.issuer)}</small></p>
               <b className="num">{cash(r.price, 2)}</b>
+              <span className="ver-trend"><Spark data={s.versions.find((v) => v.iss === r.issuer)?.spark} w={120} h={26} /><Delta v={s.versions.find((v) => v.iss === r.issuer)?.chg24} /></span>
               <span className="dev-track" aria-hidden="true"><i style={{ width: `${Math.max(3, (Math.abs(devs[i]) / Math.max(1, Math.abs(hi), ...devs.map(Math.abs))) * 100)}%` }} /></span>
               <small>{devs[i] >= 0 ? tx(`比${vs}高 ${devs[i].toFixed(1)}%`, `${devs[i].toFixed(1)}% above ${vs}`) : tx(`比${vs}低 ${Math.abs(devs[i]).toFixed(1)}%`, `${Math.abs(devs[i]).toFixed(1)}% below ${vs}`)}</small>
             </div>

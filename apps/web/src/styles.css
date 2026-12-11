@@ -2252,7 +2252,7 @@ img.stock-mark.logo { display: inline-block; flex: none; border-radius: 50%; obj
 .kpi-strip p { margin: 0; padding: 16px 20px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--line-soft); }
 .kpi-strip p:last-child { border-right: 0; }
 .kpi-strip b { font-size: 28px; font-weight: 700; line-height: 1.1; color: var(--text); }
-.kpi-strip p:first-child b { background: var(--spectrum); -webkit-background-clip: text; background-clip: text; color: transparent; background-size: 160% 100%; }
+.kpi-strip p:first-child { box-shadow: inset 3px 0 0 var(--spec-x); }
 .kpi-strip span { font-size: 13px; color: var(--muted); }
 .heat .section-heading, .board-table .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
 .heat h2, .board-table h2 { margin: 0; font-size: 20px; }
@@ -2291,3 +2291,4 @@ img.stock-mark.logo { display: inline-block; flex: none; border-radius: 50%; obj
   .heat-box { aspect-ratio: 3 / 4 !important; }
 }
 @media (prefers-reduced-motion: reduce) { .ticker-track { animation: none; } .ticker { overflow-x: auto; } }
+.ver-trend { display: flex; align-items: center; gap: 8px; margin-top: 6px; }

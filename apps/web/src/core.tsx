@@ -286,9 +286,9 @@ export function Spark({ data, w = 96, h = 28 }: { data: number[] | null | undefi
   );
 }
 /** Signed percent with its colour class: gain (green) or loss (red). */
-export function Delta({ v, d = 2, invert = false }: { v: number | null | undefined; d?: number; invert?: boolean }) {
+export function Delta({ v, d = 2, invert = false, signed = false }: { v: number | null | undefined; d?: number; invert?: boolean; signed?: boolean }) {
   if (v == null || !Number.isFinite(v)) return <span className="delta none">—</span>;
   const good = invert ? v < 0 : v > 0;
   const cls = Math.abs(v) < 0.005 ? "flat" : good ? "gain" : "loss";
-  return <span className={"delta num " + cls}>{v > 0 ? "▲" : v < 0 ? "▼" : ""}{Math.abs(v).toFixed(d)}%</span>;
+  return <span className={"delta num " + cls}>{signed ? (v > 0 ? "+" : v < 0 ? "−" : "") : v > 0 ? "▲" : v < 0 ? "▼" : ""}{Math.abs(v).toFixed(d)}%</span>;
 }
