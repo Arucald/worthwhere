@@ -76,13 +76,13 @@ function SideSwitch({ side, symbol }: { side: "buy" | "sell"; symbol: string }) 
 function StockSelect({ symbol }: { symbol: string }) {
   const tx = useTx(), en = useContext(Lang), m = useMarket();
   const s = findStock(m, symbol);
-  const n = s.versions.length;
+  const n = s.versions.filter((v) => !RESTRICTED.has(v.iss)).length;
   return (
     <div className="field">
       <span className="field-label">{tx("股票", "Stock")}</span>
       <label className="stock-pick">
         <StockMark tic={s.tic} size={36} />
-        <span className="stock-pick-text"><span><b className="num">{s.tic}</b> {en ? s.en : s.cn}</span><small>{tx(`Solana 上 ${n} 家发行`, `${n} issuers on Solana`)}</small></span>
+        <span className="stock-pick-text"><span><b className="num">{s.tic}</b> {en ? s.en : s.cn}</span><small>{tx(`Solana 上 ${n} 个正版可直接买`, `${n} official versions on Solana`)}</small></span>
         <ChevronDown size={16} aria-hidden="true" />
         <select
           aria-label={tx("股票", "Stock")}
@@ -188,7 +188,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
   const worstCell = lowest && bestCell && lowest.key !== bestCell.key && lowest.tokens! < bestTokens ? lowest : null;
   const refPx = chosen ? (chosen.reference ?? chosen.price) : 0;
   const edge = worstCell ? (bestTokens - worstCell.tokens!) * refPx : 0;
-  const syms = Object.fromEntries(findStock(m, symbol).versions.map((x) => [x.iss, x.sym]));
+  const syms = Object.fromEntries(findStock(m, symbol).versions.filter((x) => !RESTRICTED.has(x.iss)).map((x) => [x.iss, x.sym]));
   const answered = cells.filter((c) => c.state !== "waiting").length;
   const poolNames = [...new Set(venueCells.map((c) => c.venue))].slice(0, 3).join(tx("、", ", "));
   const frac = cells.length ? answered / cells.length : 0;
@@ -207,14 +207,16 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
     if (!run || !chosen) return;
     const v = findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)!;
     addHolding({ symbol, issuer: chosen.issuer, mint: chosen.mint, dec: v.dec, multiplier: selectedMultiplier!, tokens: bestTokens, cost: run.amount,
-      edgeUsd: Math.max(0, edge), worstIssuer: worstCell ? `${worstCell.issuer} · ${cellVenue(worstCell, tx)}` : undefined });
+      edgeUsd: Math.max(0, edge), worstIssuer: worstCell ? tx(`在 ${cellVenue(worstCell, tx)} 买 ${worstCell.issuer} 版`, `${worstCell.issuer} via ${cellVenue(worstCell, tx)}`) : undefined });
     setReceipt({ issuer: chosen.issuer, tokens: bestTokens, amount: run.amount, symbol });
-    setWon(worstCell && edge >= 0.01 ? { edge, worst: `${worstCell.issuer} · ${cellVenue(worstCell, tx)}` } : null);
+    setWon(worstCell && edge >= 0.01 ? { edge, worst: tx(`在 ${cellVenue(worstCell, tx)} 买 ${worstCell.issuer} 版`, `${worstCell.issuer} via ${cellVenue(worstCell, tx)}`) } : null);
+    // Put the receipt in view under the wallet window, so closing it reveals the receipt in place.
+    requestAnimationFrame(() => { const el = resultRef.current; if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 24, behavior: "instant" as ScrollBehavior }); });
   }
   /** After the wallet closes, bring the receipt into view where the result was, instead of wherever focus lands. */
   const showReceipt = () => {
     setWallet(false);
-    requestAnimationFrame(() => requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })));
+    requestAnimationFrame(() => requestAnimationFrame(() => { const el = resultRef.current; if (el && Math.abs(el.getBoundingClientRect().top - 24) > 4) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 24, behavior: "instant" as ScrollBehavior }); }));
   };
   const start = () => {
     if (typed === null) return;
@@ -250,7 +252,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
           <SideSwitch side="buy" symbol={symbol} />
           <StockSelect symbol={symbol} />
           <label htmlFor="amount">{tx("金额（USDC）", "Amount (USDC)")}</label>
-          <div className={"amount-input" + (typed === null ? " invalid" : "")}>
+          <div className={"amount-input" + (typed === null && text.trim() ? " invalid" : "")}>
             <span>$</span>
             <input
               id="amount"
@@ -268,7 +270,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               }}
             />
           </div>
-          <small id="amount-help" className={typed === null ? "error" : "hint"}>
+          <small id="amount-help" className={typed === null && text.trim() ? "error" : "hint"}>
             {typed === null ? tx(`填 ${cash(MIN_AMOUNT)} 到 ${cash(MAX_AMOUNT)} 之间的金额`, `Enter ${cash(MIN_AMOUNT)} to ${cash(MAX_AMOUNT)}`) : " "}
           </small>
           <div className="chips">
@@ -297,7 +299,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
             <>
               <span className="receipt-check" aria-hidden="true"><Check size={30} /></span>
               <h2>{tx(`已模拟买入 ${tokens(receipt.tokens)} 枚 ${findStock(m, receipt.symbol).versions.find((x) => x.iss === receipt.issuer)?.sym ?? receipt.symbol}`, `Simulated buy: ${tokens(receipt.tokens)} ${findStock(m, receipt.symbol).versions.find((x) => x.iss === receipt.issuer)?.sym ?? receipt.symbol}`)}</h2>
-              {won && <p className="receipt-win">{tx("比最差的选择多拿", "More than the worst choice")} <b className="num">+{usd(won.edge)}</b><small>{tx(`最差：${won.worst}`, `Worst: ${won.worst}`)}</small></p>}
+              {won && <p className="receipt-win">{tx("比最差的选择多拿", "More than the worst choice")} <b className="num">+{usd(won.edge)}</b><small>{tx(`最差的选择是${won.worst}`, `The worst choice: ${won.worst}`)}</small></p>}
               <p>{tx(`记作花了 ${cash(receipt.amount)}，已经放进你的模拟持仓，之后按实时报价算现在值多少。比赛版只做模拟，没有花真钱，也没有上链。`, `Recorded as ${cash(receipt.amount)} and added to your simulated portfolio, valued at live quotes from now on. This contest build only simulates: no real money, nothing onchain.`)}</p>
               <div className="actions">
                 <button className="primary" onClick={() => go("/portfolio")}>{tx("看我的持仓", "See my portfolio")}</button>
@@ -375,7 +377,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
           )}
         </section>
 
-        {typed !== null && run && run.status !== "failed" && (
+        {typed !== null && run && run.status !== "failed" && !cooking && !receipt && (
           <section className="card compare">
             <div className="section-heading">
               <h2>{tx("换一家发行机构", "Switch issuer")}</h2>
@@ -433,13 +435,14 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
           </section>
         )}
 
-        {typed !== null && run && run.status === "done" && run.source === "live" && chosen && ranked && !receipt && (
+        {typed !== null && run && run.status === "done" && run.source === "live" && chosen && ranked && !receipt && !cooking && (
           <VsJupiter symbol={symbol} chosen={chosen} res={ranked} />
         )}
 
         {wallet && chosen && run && ranked && (
-          <WalletFlow issuer={chosen.issuer} mint={chosen.mint} sym={findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)?.sym ?? symbol}
-            pay={run.amount} get={bestTokens} venue={bestCell ? cellVenue(bestCell, tx) : "Jupiter"}
+          <WalletFlow issuer={chosen.issuer}
+            pay={cash(run.amount)} payUnit="USDC" get={tokens(bestTokens)} getUnit={<><TokenIcon mint={chosen.mint} issuer={chosen.issuer} size={18} />{findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)?.sym ?? symbol}</>}
+            venue={bestCell ? cellVenue(bestCell, tx) : "Jupiter"}
             checks={<Reasons symbol={symbol} res={ranked} chosen={chosen} router={chosenRouter} />}
             canSign={signBlock} onCommit={confirm} onClose={showReceipt} />
         )}
@@ -574,7 +577,8 @@ function Sell({ symbol }: { symbol: string }) {
       | { k: "ok"; key: string; at: number; usd: number; price: number; tokens: number }
       | { k: "failed"; why: FailReason }
     >({ k: "idle" }),
-    [receipt, setReceipt] = useState<null | { tokens: number; usd: number; issuer: string }>(null);
+    [receipt, setReceipt] = useState<null | { tokens: number; usd: number; issuer: string }>(null),
+    [wallet, setWallet] = useState(false);
   const qty = h ? (text.trim() === "" ? h.tokens : Number(text)) : 0;
   const qtyOk = !!h && Number.isFinite(qty) && qty > 0 && qty <= h.tokens + 1e-9;
   const key = h ? `${h.id}|${qty}|${h.units?.checkedAt ?? ""}` : "";
@@ -648,7 +652,7 @@ function Sell({ symbol }: { symbol: string }) {
         <section className={"card order" + (receipt ? " receipt" : "")} aria-live="polite">
           {receipt ? (
             <>
-              <Check size={28} />
+              <span className="receipt-check" aria-hidden="true"><Check size={30} /></span>
               <h2>{tx(`已模拟卖出 ${tokens(receipt.tokens)} 枚 ${symbol}（${receipt.issuer}）`, `Simulated sell: ${tokens(receipt.tokens)} ${symbol} tokens from ${receipt.issuer}`)}</h2>
               <p>{tx(`收回 ${cash(receipt.usd, 2)} USDC，持仓已扣除。没有动用任何资金，也没有链上交易。`, `Received ${cash(receipt.usd, 2)} USDC; the holding has been reduced. No funds moved and nothing was sent onchain.`)}</p>
               <div className="actions">
@@ -688,20 +692,27 @@ function Sell({ symbol }: { symbol: string }) {
                 <button className="primary full" onClick={() => setNonce((n) => n + 1)}>
                   {stale ? tx("报价已过期，重新询价", "Quote expired, ask again") : tx("没拿到卖出报价，重新询价", "No sell quote, ask again")}
                 </button>
+              ) : canSell && state.k === "ok" ? (
+                <SlideToBuy label={tx(`向右滑动，模拟卖出 ${tokens(state.tokens)} 枚`, `Slide to sell ${tokens(state.tokens)} tokens (simulated)`)} onDone={() => setWallet(true)} />
               ) : (
-                <button
-                  className="primary full"
-                  disabled={!canSell}
-                  onClick={() => {
-                    if (!canSell || state.k !== "ok" || Date.now() - state.at >= QUOTE_TTL) return;
-                    try { if (assertUnitsTradable(h.units!) !== h.multiplier) return; } catch { return; }
+                <button className="primary full" disabled>{tx("正在询价…", "Getting a quote…")}</button>
+              )}
+              {wallet && state.k === "ok" && (
+                <WalletFlow issuer={h.issuer}
+                  pay={tokens(state.tokens)} payUnit={<><TokenIcon mint={h.mint} issuer={h.issuer} size={18} />{findStock(m, symbol).versions.find((x) => x.mint === h.mint)?.sym ?? symbol}</>}
+                  get={cash(state.usd, 2)} getUnit="USDC" venue="Jupiter"
+                  canSign={() => {
+                    if (!canSell || state.k !== "ok" || Date.now() - state.at >= QUOTE_TTL) return tx("卖出报价已经过期。关掉这个窗口，重新询价后再滑一次。", "The sell quote has expired. Close this, ask again, then slide again.");
+                    try { if (assertUnitsTradable(h.units!) !== h.multiplier) return tx("这个代币的数量换算刚变过，重新询价后再卖。", "This token's unit conversion just changed; ask again first."); } catch { return tx("数量换算信息过期，暂不能卖出。", "Quantity conversion is out of date; selling is off."); }
+                    return null;
+                  }}
+                  onCommit={() => {
+                    if (state.k !== "ok") return;
                     reduceHolding(h.id, state.tokens / (h.multiplier ?? 1));
                     setReceipt({ tokens: state.tokens, usd: state.usd, issuer: h.issuer });
                     setText("");
                   }}
-                >
-                  {canSell ? tx("确认模拟卖出", "Confirm simulated sell") : tx("正在询价…", "Getting a quote…")}
-                </button>
+                  onClose={() => setWallet(false)} />
               )}
               <p className="source">{tx("模拟交易：不会连接钱包，也不会动用任何资金。", "Simulated: no wallet is connected and no funds move.")}</p>
             </>
@@ -795,7 +806,7 @@ function StockPicker() {
       <p>{tx("选一只，再填金额。我们会替你问遍它在 Solana 上的每个正版和每个池子。", "Pick one, then an amount. We'll ask every official version and every Solana pool for you.")}</p>
       <div className="picker-grid">
         {m.stocks.map((s) => {
-          const v = [...s.versions].filter((x) => x.px && x.px > 0).sort((a, b) => (b.liq ?? 0) - (a.liq ?? 0))[0];
+          const v = [...s.versions].filter((x) => x.px && x.px > 0).sort((a, b) => (b.vol24 ?? 0) - (a.vol24 ?? 0))[0];
           const open = s.versions.filter((x) => !RESTRICTED.has(x.iss));
           const pools = open.reduce((a, x) => a + (x.pools ?? []).reduce((b, p) => b + p.pools, 0), 0);
           return (

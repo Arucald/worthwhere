@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, ChevronsRight, Loader2, Wallet } from "lucide-react";
-import { useTx, Dialog, TokenIcon, issuerVar, cash, tokens } from "./core";
+import { useTx, Dialog, issuerVar } from "./core";
 
 /**
  * Slide to buy. Dragging the knob past 88% of the track fires `onDone`; letting go earlier springs it back.
@@ -44,9 +44,9 @@ type Stage = "review" | "sign" | "send" | "confirm" | "done" | "error";
  * The wallet step, simulated. It shows what a wallet would ask you to sign, then walks through signing, sending and
  * confirming with short pauses. Nothing is signed or sent: the contest build has no wallet. Every screen says so.
  */
-export function WalletFlow({ issuer, mint, sym, pay, get, venue, checks, canSign, onCommit, onClose }: {
-  issuer: string; mint: string; sym: string; pay: number; get: number; venue: string;
-  checks: React.ReactNode;
+export function WalletFlow({ issuer, pay, payUnit, get, getUnit, venue, checks, canSign, onCommit, onClose }: {
+  issuer: string; pay: string; payUnit: React.ReactNode; get: string; getUnit: React.ReactNode; venue: string;
+  checks?: React.ReactNode;
   /** Returns an error text if the quote can no longer be used, else null. */
   canSign: () => string | null;
   onCommit: () => void;
@@ -80,16 +80,16 @@ export function WalletFlow({ issuer, mint, sym, pay, get, venue, checks, canSign
         </div>
         <p className="wf-ask">{stage === "review" ? tx("这笔交易请求你的签名", "This transaction asks for your signature") : stage === "done" ? tx("模拟成交完成", "Simulated fill complete") : tx("处理中，别关窗口", "Working, keep this open")}</p>
         <div className="wf-swap">
-          <div><small>{tx("支付", "You pay")}</small><b className="num">{cash(pay)}</b><span>USDC</span></div>
+          <div><small>{tx("支付", "You pay")}</small><b className="num">{pay}</b><span>{payUnit}</span></div>
           <span className="wf-arrow" aria-hidden="true">→</span>
-          <div className="get"><small>{tx("预计到手", "You get")}</small><b className="num">{tokens(get)}</b><span><TokenIcon mint={mint} issuer={issuer} size={18} />{sym}</span></div>
+          <div className="get"><small>{tx("预计到手", "You get")}</small><b className="num">{get}</b><span>{getUnit}</span></div>
         </div>
         <dl className="wf-meta">
           <dt>{tx("发行机构", "Issuer")}</dt><dd>{issuer}</dd>
           <dt>{tx("成交路线", "Route")}</dt><dd>{venue}</dd>
           <dt>{tx("网络费", "Network fee")}</dt><dd>{tx("连上真实钱包后才知道", "Known once a real wallet is connected")}</dd>
         </dl>
-        {stage === "review" && <details className="wf-checks"><summary>{tx("下单前替你核对过的事", "What we checked before this order")}</summary>{checks}</details>}
+        {stage === "review" && checks && <details className="wf-checks"><summary>{tx("下单前替你核对过的事", "What we checked before this order")}</summary>{checks}</details>}
         {at >= 1 && (
           <ol className="wf-steps">
             {steps.map(([k, label]) => {

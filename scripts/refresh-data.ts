@@ -156,7 +156,7 @@ type DexRow = { dex: string; name: string; jup: string | null; liq: number; vol:
 async function solanaPools(mint: string): Promise<{ venues: DexRow[]; spark: number[] | null }> {
   const j = await cg(`/onchain/networks/solana/tokens/${mint}/pools?page=1`);
   const me = "solana_" + mint;
-  const by = new Map<string, DexRow & { topLiq: number; pv: number }>();
+  const by = new Map<string, DexRow & { topLiq: number; pv: number; pvv?: number }>();
   for (const p of j?.data ?? []) {
     const a = p?.attributes ?? {}, rel = p?.relationships ?? {};
     const base = rel.base_token?.data?.id, quote = rel.quote_token?.data?.id, dex = String(rel.dex?.data?.id ?? "");
@@ -168,11 +168,12 @@ async function solanaPools(mint: string): Promise<{ venues: DexRow[]; spark: num
     const v = SOLANA_VENUES[dex] ?? { name: dex.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()), jup: null };
     const chg = mine === "base" && Number.isFinite(Number(a.price_change_percentage?.h24)) ? Number(a.price_change_percentage.h24) : null;
     const row = by.get(dex) ?? { dex, name: v.name, jup: v.jup, liq: 0, vol: 0, px: 0, pv: 0, chg: null, pools: 0, top: "", topLiq: 0 };
-    row.liq += liq; row.vol += Number.isFinite(vol) ? vol : 0; row.pv += px * liq; row.pools += 1;
+    row.liq += liq; row.vol += Number.isFinite(vol) ? vol : 0; row.pv += px * liq; row.pvv = (row.pvv ?? 0) + px * (Number.isFinite(vol) ? vol : 0); row.pools += 1;
     if (liq > row.topLiq) { row.topLiq = liq; row.top = String(a.address ?? ""); row.chg = chg; }
     by.set(dex, row);
   }
-  const venues = [...by.values()].map(({ topLiq, pv, ...r }) => ({ ...r, px: pv / r.liq })).sort((a, b) => b.liq - a.liq);
+  // A pool's price counts by what actually traded there; a deep pool nobody trades in can hold a stale price.
+  const venues = [...by.values()].map(({ topLiq, pv, pvv, ...r }) => ({ ...r, px: r.vol > 0 && pvv ? pvv / r.vol : pv / r.liq })).sort((a, b) => b.liq - a.liq);
   let spark: number[] | null = null;
   if (venues[0]?.top) {
     try {
@@ -287,7 +288,8 @@ async function main() {
       const liq = sol.venues.reduce((a, r) => a + r.liq, 0);
       out.versions.push({ iss: v.iss, sym: v.sym, mint: v.mint, dec, units: units.get(v.mint), logo: v.logo, buy, rt,
         pools: sol.venues, spark: sol.spark, liq, vol24: sol.venues.reduce((a, r) => a + r.vol, 0),
-        px: liq ? sol.venues.reduce((a, r) => a + r.px * r.liq, 0) / liq : null, chg24: sol.venues[0]?.chg ?? null });
+        px: (() => { const vol = sol.venues.reduce((a, r) => a + r.vol, 0); return vol > 0 ? sol.venues.reduce((a, r) => a + r.px * r.vol, 0) / vol : liq ? sol.venues.reduce((a, r) => a + r.px * r.liq, 0) / liq : null; })(),
+        chg24: [...sol.venues].sort((a, b) => b.vol - a.vol)[0]?.chg ?? null });
     }
     // Biggest $10K difference among issuers an ordinary wallet can use, using the same rules as the trade page.
     const qs: Quote[] = out.versions

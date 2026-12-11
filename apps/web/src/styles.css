@@ -2380,3 +2380,9 @@ button.primary.big { min-height: 56px; font-size: 17px; font-weight: 600; align-
   .slide-buy { min-width: 0; max-width: none; width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .slide-label, .spin, .receipt-check { animation: none; } }
+/* test-pass fixes */
+.result-act { flex-direction: column; align-items: stretch; gap: 12px; }
+.result-act .slide-buy { max-width: 560px; width: 100%; }
+.result-act .source { margin: 0; }
+.idle-list .venues i { border: 1px solid var(--line); background: transparent; }
+.card.order .slide-buy { max-width: none; width: 100%; }
