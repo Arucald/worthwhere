@@ -2042,3 +2042,5 @@ button.small { min-height: 34px; padding: 4px 14px; font-size: 13px; border-colo
 .stock-pick.compact { padding: 8px 12px; min-width: 220px; }
 .try-controls { align-items: center; gap: 14px; flex-wrap: wrap; }
 .try-controls .primary { margin-left: auto; }
+.band-facts { list-style: none; margin: 24px 0 0; padding: 0; display: flex; gap: 28px; flex-wrap: wrap; font-size: 15px; color: var(--text-2); }
+.band-facts li { padding-left: 14px; border-left: 1px solid var(--line-strong); }

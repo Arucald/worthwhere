@@ -55,14 +55,14 @@ export default function Home() {
       <section className="home-hero">
         <div className="home-hero-copy">
           <h1>
-            {tx("链上美股，", "Onchain stocks.")}
+            {tx("在链上买美股，", "Buy US stocks onchain.")}
             <br />
-            {tx("比比看再交易。", "Compare, then trade.")}
+            {tx("第一次就买对。", "Get it right the first time.")}
           </h1>
           <p className="intro">
             {tx(
-              "同一只美股，Solana 上有好几家发的代币，还混着同名的冒牌货。买得少，差几毛钱；买得多，可能差上千美元。下单前，我们替你把每一家正版都问一遍。",
-              "The same US stock comes as tokens from several issuers on Solana, alongside lookalikes. On a small order the gap is pennies; on a big one it can be over a thousand dollars. Before you trade, we ask every real one for you.",
+              "苹果、英伟达、标普 500 都有了链上版本：用 USDC 就能买，几十美元起，美股休市也照样成交。同一只股票有好几家机构在发，还混着冒名的代币；我们只列正版，替你问遍每一家。",
+              "Apple, Nvidia and the S&P 500 now trade onchain: buy with USDC, from a few dollars, even when Wall Street is closed. Several firms issue each stock and lookalikes borrow the names; we list only the real ones and ask every issuer for you.",
             )}
           </p>
           <div className="example card">
@@ -183,11 +183,18 @@ function Onchain() {
   const ok = m.settled !== false;
   return (
     <section className="home-band">
+      <div className="band-lead">
       <h2 className="num">
         {ok ? tx(`${k.tokenCount.toLocaleString("en-US")} 只美股和 ETF，`, `${k.tokenCount.toLocaleString("en-US")} US stocks and ETFs`) : tx("美股和 ETF，", "US stocks and ETFs")}
         <br />
-        {tx("已经上链。", "are already onchain.")}
+        {tx("已经有了链上版本。", "now have onchain versions.")}
       </h2>
+      <ul className="band-facts">
+        <li>{tx("用 USDC 买，几十美元起", "Bought with USDC, from a few dollars")}</li>
+        <li>{tx("一周 7 天、一天 24 小时都能成交", "Trades 24 hours a day, 7 days a week")}</li>
+        <li>{tx("发行机构按 1 枚对 1 股托管真股票", "Issuers hold one real share per token")}</li>
+      </ul>
+      </div>
       <div>
         <div className="band-nums">
           <p><b className="num">{ok ? big(k.tokenCap, en) : "—"}</b><span>{tx("代币总市值", "Token market cap")}</span></p>
@@ -218,18 +225,18 @@ function Versions() {
   return (
     <section className="home-section versions">
       <div>
-        <h2>{tx("一只股票，好几个价格", "One stock, several prices")}</h2>
+        <h2>{tx("同一只股票，好几个版本", "One stock, several versions")}</h2>
         <p>
           {tx(
-            `同一只${name}，${list} 各发了一种代币。它们在不同的池子里交易，价格各走各的。最贵的那家，比${vs}高出 ${hi.toFixed(1)}%。`,
-            `${name} comes as tokens from ${list}. Each trades in its own pools at its own price. The priciest is ${hi.toFixed(1)}% above ${vs}.`,
+            `${name}在链上有 ${rows.length} 个正版，由 ${list} 分别发行，就像同一只股票挂在不同的券商。它们各自成交，价格也不一样：最贵的那家，比${vs}高 ${hi.toFixed(1)}%。`,
+            `${name} has ${rows.length} real onchain versions, issued by ${list}, like one stock held at different brokers. Each trades on its own, at its own price: the priciest is ${hi.toFixed(1)}% above ${vs}.`,
           )}
         </p>
         {look && look.fakes > 0 && (
           <p>
             {tx(
-              `这里只列发行方的官方合约。在 Jupiter 搜「${s.tic}」，前 ${look.shown} 个结果里另有 ${look.fakes} 个同名代币，与${name}无关。`,
-              `Only issuers' official contracts are listed. Searching "${s.tic}" on Jupiter, ${look.fakes} of the top ${look.shown} results are unrelated namesakes.`,
+              `还有不少代币冒用 ${s.tic} 的名字：在 Jupiter 搜「${s.tic}」，前 ${look.shown} 个结果里有 ${look.fakes} 个与${name}无关。这里只列正版。`,
+              `Plenty of tokens borrow the ${s.tic} name: searching "${s.tic}" on Jupiter, ${look.fakes} of the top ${look.shown} results have nothing to do with ${name}. We list only the real ones.`,
             )}
           </p>
         )}
@@ -273,7 +280,7 @@ function FourThings() {
   if (m.settled === false) return null;
   return (
     <section className="home-section">
-      <h2>{tx("比价时，我们替你看四件事", "Four things we check for you")}</h2>
+      <h2>{tx("下单前，我们替你核对四件事", "Four checks before you buy")}</h2>
       <div className="four-grid">
         <article className="card thing">
           <ul className="mini-rows">
