@@ -137,9 +137,12 @@ export function useScrollMemory() {
 }
 
 /* ---------- small pieces ---------- */
-/** Two-letter marks stand in for issuer logos until official assets are licensed. */
+/** Each issuer's own icon (served from /assets/issuers); two-letter mark if the image fails. */
 const ISSUER_MARK: Record<string, string> = { xStocks: "xS", Ondo: "On", Backpack: "Bp", Securitize: "Se" };
 export function IssuerMark({ issuer, size = 28 }: { issuer: string; size?: number }) {
+  const [broken, setBroken] = useState(false);
+  if (ISSUER_MARK[issuer] && !broken)
+    return <img className="issuer-mark logo" src={`${import.meta.env.BASE_URL}assets/issuers/${issuer}.png`} width={size} height={size} alt="" aria-hidden="true" onError={() => setBroken(true)} />;
   return (
     <i className="issuer-mark num" aria-hidden="true" style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}>
       {ISSUER_MARK[issuer] ?? issuer.slice(0, 2)}
@@ -153,7 +156,20 @@ export function TokenIcon({ mint, issuer, size = 28 }: { mint: string; issuer: s
   if (!TOKEN_ICONS.has(mint)) return <IssuerMark issuer={issuer} size={size} />;
   return <img className="token-icon" src={`${import.meta.env.BASE_URL}assets/logos/${mint}.webp`} width={size} height={size} alt="" loading="lazy" />;
 }
+/** Company logos, taken from the Backpack token icons (company mark on a plain field). Initial letter where none ships. */
+const STOCK_LOGO: Record<string, string> = {
+  AAPL: "AAPLEDt8RpzPgXyhvFzkMBofvFSQw9gpeMCoUdPdLnB8", AMZN: "AMZNw7cwU9L9c7ewZXxTws2PwQYxBGm2Rxg3FLDBJz9B",
+  CRCL: "CRCL4kkDNmBCRjfrKJGqSnx7UsboEnjFpTTEvs5KmNmi", COIN: "CoiNzDC8qN2NiBy4ExBPHyVRFNq8J3Pvubq4HurSiVNq",
+  GOOGL: "GooGLMvZtJZXHdNZy95RUrAMCCKxV6ghK3qE5ddBgVm5", HOOD: "HooDYv5RewLRiMLnEVq3VJqdqxhuE6c5eYvqejMC3e9A",
+  META: "METAaH6MMZZgy2CTEJq3QdNi7AFVTV3NxHFBfFgLEDd", MSTR: "MSTRdWXMeZxdE8osAQy3fA4rvTY5rgummDSMEx6U7Nz",
+  NVDA: "NVDAVuiB7hwd3m5Wa1JuHNovPaPG6BH1QNztbKFxNjv", QQQ: "QQQvDYxG7g11Rr4rnaJqDddmP9ocH74YhE3mDaG37R9",
+  SPY: "SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi", TSLA: "TSLAqBbv4CNCnzWFeB7LmydAyEiNMJtve7DYKLpdK4S",
+};
 export function StockMark({ tic, size = 32 }: { tic: string; size?: number }) {
+  const [broken, setBroken] = useState(false);
+  const mint = STOCK_LOGO[tic];
+  if (mint && !broken)
+    return <img className="stock-mark logo" src={`${import.meta.env.BASE_URL}assets/logos/${mint}.webp`} width={size} height={size} alt="" aria-hidden="true" onError={() => setBroken(true)} />;
   return (
     <i className="stock-mark num" aria-hidden="true" style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}>
       {tic[0]}

@@ -2044,3 +2044,7 @@ button.small { min-height: 34px; padding: 4px 14px; font-size: 13px; border-colo
 .try-controls .primary { margin-left: auto; }
 .band-facts { list-style: none; margin: 24px 0 0; padding: 0; display: flex; gap: 28px; flex-wrap: wrap; font-size: 15px; color: var(--text-2); }
 .band-facts li { padding-left: 14px; border-left: 1px solid var(--line-strong); }
+
+/* ===== 2026-12-11 official marks ===== */
+img.issuer-mark.logo { display: inline-block; flex: none; border-radius: 28%; border: 0; background: #fff; object-fit: cover; padding: 0; }
+img.stock-mark.logo { display: inline-block; flex: none; border-radius: 50%; object-fit: cover; background: #232b3a; }
