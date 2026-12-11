@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useState, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { Wallet } from "lucide-react";
+import { Wallet, ArrowLeftRight, LayoutGrid, PieChart, Bot } from "lucide-react";
 import { useMotion } from "./useMotion";
 import { Lang, initialLanguage, useRoute, useScrollMemory, go, Dialog, Delta } from "./core";
 import { MarketCtx, useMarketData, useMarket } from "./marketData";
@@ -39,26 +39,32 @@ function App() {
         <div className="site">
           <header>
             <a className="brand" href="#/" onClick={(e) => (e.preventDefault(), go("/"))}>
+              <svg className="brand-mark" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+                <defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#25B193" /><stop offset=".5" stopColor="#5B8CFF" /><stop offset="1" stopColor="#F0525B" /></linearGradient></defs>
+                <path d="M13 3 L23.5 21.5 H2.5 Z" fill="none" stroke="url(#bm)" strokeWidth="2.2" strokeLinejoin="round" />
+                <path d="M13 9.5 L18 18.5 H8 Z" fill="url(#bm)" opacity=".55" />
+              </svg>
               {english ? "Worthwhere" : (
                 <>
                   哪里值得买 <span>Worthwhere</span>
                 </>
               )}
             </a>
+            <span className="sim-chip" title={tx("比赛版只做模拟交易，不动用任何资金", "Contest build: simulated trades, no funds move")}><i />{tx("模拟交易", "Simulated")}</span>
             <nav>
-              {[
-                ["/trade", "比价交易", "Compare & trade"],
-                ["/market", "Solana 看板", "Solana board"],
-                ["/portfolio", "模拟持仓", "Portfolio"],
-                ["/agent", "接入 AI Agent", "For AI agents"],
-              ].map(([to, z, e]) => (
+              {([
+                ["/trade", "比价交易", "Compare & trade", ArrowLeftRight],
+                ["/market", "Solana 看板", "Solana board", LayoutGrid],
+                ["/portfolio", "模拟持仓", "Portfolio", PieChart],
+                ["/agent", "接入 AI Agent", "For AI agents", Bot],
+              ] as const).map(([to, z, e, Icon]) => (
                 <a href={"#" + to} className={page === to ? "active" : ""} aria-current={page === to ? "page" : undefined} onClick={(ev) => (ev.preventDefault(), go(to))} key={to}>
+                  <Icon size={15} strokeWidth={2} aria-hidden="true" />
                   {tx(z, e)}
                 </a>
               ))}
             </nav>
             <div className="header-actions">
-              <span className="badge demo">{tx("模拟交易", "Simulated")}</span>
               <div className="language" role="group" aria-label="Language">
                 <button className={!english ? "selected" : ""} aria-pressed={!english} onClick={() => setEnglish(false)}>
                   中
