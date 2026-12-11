@@ -2155,3 +2155,6 @@ img.stock-mark.logo { display: inline-block; flex: none; border-radius: 50%; obj
   .hero-aurora, .example-rows li.in, .example-rows li.in::before, .example-rows li.in::after, .result-name, .vs-grid li { animation: none !important; }
   .grow .dev-track i, .grow .size-bars i, .grow .cost .track i { transform: none; transition: none; }
 }
+/* let the prism's own dark canvas melt into the hero light instead of showing a box */
+.hero-art .prism canvas { -webkit-mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, #000 52%, transparent 100%); mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, #000 52%, transparent 100%); }
+.modal:has(.ticket) { overflow: hidden; }

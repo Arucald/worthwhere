@@ -370,7 +370,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
         {sheet && chosen && run && ranked && (
           <Dialog title={tx("确认这一单", "Confirm this order")} onClose={() => setSheet(false)}>
             <div className="ticket" style={issuerVar(chosen.issuer)}>
-              <p className="ticket-kicker">{tx("模拟下单 · 不花真钱", "Simulated order · no real money")}</p>
+              <p className="ticket-kicker">{tx("模拟下单，不花真钱", "Simulated order, no real money")}</p>
               <div className="ticket-head">
                 <TokenIcon mint={chosen.mint} issuer={chosen.issuer} size={40} />
                 <div>
@@ -383,8 +383,8 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               <dl className="ticket-route">
                 <dt>{tx("怎么成交", "How it fills")}</dt>
                 <dd>{tx(`通过 Jupiter 成交（${routeName(chosenRouter, tx)}），你的钱包签一次名，代币直接到你自己的钱包。`, `Filled through Jupiter (${routeName(chosenRouter, tx)}); you sign once and the tokens land in your own wallet.`)}</dd>
-                <dt>{tx("这次", "This time")}</dt>
-                <dd>{tx("比赛版不连钱包，只记进你的模拟持仓，之后按实时报价算盈亏。", "The contest build connects no wallet: it records the buy in your simulated portfolio and values it at live quotes.")}</dd>
+                <dt>{tx("比赛版", "Contest build")}</dt>
+                <dd>{tx("不连钱包，只记进你的模拟持仓，之后按实时报价算盈亏。", "No wallet: the buy goes into your simulated portfolio and is valued at live quotes.")}</dd>
               </dl>
               <div className="actions">
                 <button className="primary" disabled={!canOrder} onClick={confirm}>{canOrder ? tx("确认模拟买入", "Confirm simulated buy") : blocked || tx("报价已过期", "Quote expired")}</button>
@@ -691,7 +691,7 @@ function VsJupiter({ symbol, chosen, res }: { symbol: string; chosen: Ranked; re
                   </li>
                 ))}
               </ul>
-              <p>{tx(`同名的 ${look.items.length} 个，正版只有 ${real} 个，各家价格还不一样。Jupiter 只负责把 USDC 换成你点中的那一个，点哪个要你自己判断。`, `${look.items.length} tokens share the name and only ${real} are real, each at its own price. Jupiter swaps into whichever one you click; picking is up to you.`)}</p>
+              <p>{tx(`搜出 ${look.items.length} 个同名代币，只有 ${real} 个是正版，其余 ${look.items.length - real} 个与${name}无关。Jupiter 只负责把 USDC 换成你点中的那一个，点哪个、哪家给得多，要你自己判断。`, `${look.items.length} tokens come up under that name; only ${real} are real and the other ${look.items.length - real} have nothing to do with ${name}. Jupiter swaps into whichever one you click; which one, and who gives the most, is up to you.`)}</p>
             </>
           ) : (
             <p>{tx(`同一个代码下混着冒名的代币，正版的几家价格还不一样。Jupiter 只负责把 USDC 换成你点中的那一个。`, `Lookalikes share the ticker and the real versions price differently. Jupiter swaps into whichever one you click.`)}</p>
