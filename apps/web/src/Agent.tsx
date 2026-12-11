@@ -25,6 +25,8 @@ function JsonView({ value }: { value: unknown }) {
   );
 }
 
+const venueCn = (v: string) => v === "Jupiter market makers" ? "Jupiter 做市商" : v === "Jupiter routing" ? "Jupiter 聚合" : v;
+
 export default function Agent() {
   const tx = useTx(), m = useMarket();
   const [symbol, setSymbol] = useState("AAPL"),
@@ -83,7 +85,7 @@ export default function Agent() {
           </div>
           <dl className="ag-spec">
             <div><dt>MCP</dt><dd>{tx("2 个工具，Claude / Cursor 直接用", "2 tools for Claude / Cursor")}</dd></div>
-            <div><dt className="num">{m.stocks.length} · {tokensCount}</dt><dd>{tx("只美股 · 个正版代币", "stocks · official tokens")}</dd></div>
+            <div><dt className="num">{tx(`${m.stocks.length} 只美股`, `${m.stocks.length} stocks`)}</dt><dd>{tx(`${tokensCount} 个 Solana 正版代币`, `${tokensCount} official Solana tokens`)}</dd></div>
             <div><dt>{tx("免费", "Free")}</dt><dd>{tx("无需注册和 key", "no sign-up, no key")}</dd></div>
           </dl>
         </div>
@@ -91,7 +93,7 @@ export default function Agent() {
           <div className="ag-msg user">{tx("帮我用 1 万 USDC 买点苹果股票，链上的。", "Buy me $10,000 of Apple, onchain.")}</div>
           <div className="ag-tool"><code>compare_stock_quote</code> <span className="num">{`{ "symbol": "AAPL", "amount_usdc": 10000 }`}</span></div>
           <div className="ag-msg bot">
-            {tx("买 Ondo 的 AAPLon，走 Jupiter 做市商，预计到手 29.247 枚。别在 Orca 买 xStocks 版，那样会少拿 $277。我只比了官方合约，17 个同名代币都排除了。", "Buy Ondo's AAPLon through Jupiter market makers: about 29.247 tokens. Don't buy the xStocks version on Orca; that gives $277 less. I only compared official contracts and left out 17 lookalikes.")}
+            {tx("买 Ondo 的 AAPLon，走 Jupiter 做市商，预计到手 29.247 枚。别在 Orca 买 xStocks 版，那样会少拿 $277。", "Buy Ondo's AAPLon through Jupiter market makers: about 29.247 tokens. Don't buy the xStocks version on Orca; that gives $277 less.")}
           </div>
           <small className="source">{tx("示例对话；数字来自 12 月 11 日的一次真实调用", "Example exchange; numbers from a real call on Dec 11")}</small>
         </div>
@@ -113,11 +115,11 @@ export default function Agent() {
           <div className="ag-summary">
             {res.best && (
               <p style={issuerVar(res.best.issuer)}><IssuerMark issuer={res.best.issuer} size={26} />
-                <span>{tx(`买 ${res.best.token}（${res.best.issuer}），走 ${res.best.venue}，到手 ${tokens(res.best.tokens)} 枚`, `Buy ${res.best.token} (${res.best.issuer}) via ${res.best.venue}: ${tokens(res.best.tokens)} tokens`)}</span></p>
+                <span>{tx(`买 ${res.best.token}（${res.best.issuer}），走 ${venueCn(res.best.venue)}，到手 ${tokens(res.best.tokens)} 枚`, `Buy ${res.best.token} (${res.best.issuer}) via ${res.best.venue}: ${tokens(res.best.tokens)} tokens`)}</span></p>
             )}
             {res.avoid && (
               <p className="avoid"><IssuerMark issuer={res.avoid.issuer} size={26} />
-                <span>{tx(`别在 ${res.avoid.venue} 买 ${res.avoid.issuer} 版：少拿 ${cash(res.avoid.gives_less_usd, 2)}`, `Avoid ${res.avoid.issuer} via ${res.avoid.venue}: ${cash(res.avoid.gives_less_usd, 2)} less`)}</span></p>
+                <span>{tx(`别在 ${venueCn(res.avoid.venue)} 买 ${res.avoid.issuer} 版：少拿 ${cash(res.avoid.gives_less_usd, 2)}`, `Avoid ${res.avoid.issuer} via ${res.avoid.venue}: ${cash(res.avoid.gives_less_usd, 2)} less`)}</span></p>
             )}
           </div>
         )}
