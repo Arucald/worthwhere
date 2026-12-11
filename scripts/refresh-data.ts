@@ -121,6 +121,69 @@ async function stockPrices(tics: string[]) {
   return out;
 }
 
+
+/* ---------- Solana pools (CoinGecko onchain) ---------- */
+/** CoinGecko onchain dex id → display name and the label Jupiter uses to restrict a quote to that venue. */
+export const SOLANA_VENUES: Record<string, { name: string; jup: string | null }> = {
+  "raydium-clmm": { name: "Raydium CLMM", jup: "Raydium CLMM" },
+  raydium: { name: "Raydium", jup: "Raydium" },
+  "raydium-cp": { name: "Raydium CP", jup: "Raydium CP" },
+  orca: { name: "Orca", jup: "Whirlpool" },
+  meteora: { name: "Meteora DLMM", jup: "Meteora DLMM" },
+  "meteora-damm-v2": { name: "Meteora DAMM", jup: "Meteora DAMM v2" },
+  "meteora-damm": { name: "Meteora", jup: "Meteora" },
+  pumpswap: { name: "PumpSwap", jup: "Pump.fun Amm" },
+  byreal: { name: "Byreal", jup: "Byreal" },
+  hadron: { name: "Hadron", jup: "Hadron" },
+  manifest: { name: "Manifest", jup: "Manifest" },
+  solfi: { name: "SolFi", jup: "SolFi V2" },
+  humidifi: { name: "HumidiFi", jup: "HumidiFi" },
+  tessera: { name: "Tessera", jup: "TesseraV" },
+  stabble: { name: "Stabble", jup: "Stabble Weighted Swap" },
+};
+/** Pools against these count as places to buy with dollars; pools against meme tokens do not. */
+const CASH_SIDE = new Set([
+  "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", // USDC
+  "solana_Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", // USDT
+  "solana_So11111111111111111111111111111111111111112", // SOL
+]);
+/** Pools under this much liquidity are dust and are not compared. */
+export const MIN_POOL_LIQ = 10000;
+type DexRow = { dex: string; name: string; jup: string | null; liq: number; vol: number; px: number; chg: number | null; pools: number; top: string };
+async function solanaPools(mint: string): Promise<{ venues: DexRow[]; spark: number[] | null }> {
+  const j = await cg(`/onchain/networks/solana/tokens/${mint}/pools?page=1`);
+  const me = "solana_" + mint;
+  const by = new Map<string, DexRow & { topLiq: number; pv: number }>();
+  for (const p of j?.data ?? []) {
+    const a = p?.attributes ?? {}, rel = p?.relationships ?? {};
+    const base = rel.base_token?.data?.id, quote = rel.quote_token?.data?.id, dex = String(rel.dex?.data?.id ?? "");
+    const mine = base === me ? "base" : quote === me ? "quote" : null;
+    if (!mine || !CASH_SIDE.has(mine === "base" ? quote : base)) continue;
+    const liq = Number(a.reserve_in_usd), vol = Number(a.volume_usd?.h24 ?? 0);
+    const px = Number(mine === "base" ? a.base_token_price_usd : a.quote_token_price_usd);
+    if (!(liq >= MIN_POOL_LIQ) || !(px > 0)) continue;
+    const v = SOLANA_VENUES[dex] ?? { name: dex.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()), jup: null };
+    const chg = mine === "base" && Number.isFinite(Number(a.price_change_percentage?.h24)) ? Number(a.price_change_percentage.h24) : null;
+    const row = by.get(dex) ?? { dex, name: v.name, jup: v.jup, liq: 0, vol: 0, px: 0, pv: 0, chg: null, pools: 0, top: "", topLiq: 0 };
+    row.liq += liq; row.vol += Number.isFinite(vol) ? vol : 0; row.pv += px * liq; row.pools += 1;
+    if (liq > row.topLiq) { row.topLiq = liq; row.top = String(a.address ?? ""); row.chg = chg; }
+    by.set(dex, row);
+  }
+  const venues = [...by.values()].map(({ topLiq, pv, ...r }) => ({ ...r, px: pv / r.liq })).sort((a, b) => b.liq - a.liq);
+  let spark: number[] | null = null;
+  if (venues[0]?.top) {
+    try {
+      const o = await cg(`/onchain/networks/solana/pools/${venues[0].top}/ohlcv/hour?aggregate=1&limit=24&currency=usd&token=${mint}`);
+      const list: any[] = o?.data?.attributes?.ohlcv_list ?? [];
+      const closes = list.map((x) => Number(x?.[4])).filter((x) => x > 0).reverse();
+      spark = closes.length >= 6 ? closes : null;
+    } catch (e: any) {
+      console.warn(`ohlcv ${mint.slice(0, 6)}: ${e?.message}`);
+    }
+  }
+  return { venues, spark };
+}
+
 async function main() {
   const startedAt = new Date().toISOString();
   // 1. Every stock and ETF token CoinGecko tracks.
@@ -212,7 +275,16 @@ async function main() {
         buy.push(q ? q.price : null);
         rt.push(q ? q.roundTripPct : null);
       }
-      out.versions.push({ iss: v.iss, sym: v.sym, mint: v.mint, dec, units: units.get(v.mint), logo: v.logo, buy, rt });
+      let sol: { venues: DexRow[]; spark: number[] | null } = { venues: [], spark: null };
+      try {
+        sol = OFFLINE ? sol : await solanaPools(v.mint);
+      } catch (e: any) {
+        console.warn(`pools ${s.tic}/${v.iss}: ${e?.message}`);
+      }
+      const liq = sol.venues.reduce((a, r) => a + r.liq, 0);
+      out.versions.push({ iss: v.iss, sym: v.sym, mint: v.mint, dec, units: units.get(v.mint), logo: v.logo, buy, rt,
+        pools: sol.venues, spark: sol.spark, liq, vol24: sol.venues.reduce((a, r) => a + r.vol, 0),
+        px: liq ? sol.venues.reduce((a, r) => a + r.px * r.liq, 0) / liq : null, chg24: sol.venues[0]?.chg ?? null });
     }
     // Biggest $10K difference among issuers an ordinary wallet can use, using the same rules as the trade page.
     const qs: Quote[] = out.versions
@@ -228,8 +300,17 @@ async function main() {
   const tokenVol = tokenRows.reduce((a, t) => a + t.total_volume, 0);
   const covered = stocks.reduce((a, s) => a + s.spot, 0);
   const cexVol = stocks.reduce((a, s) => a + s.venues.filter((v: any) => v.kind === "cex").reduce((b: number, v: any) => b + v.vol, 0), 0);
+  const solVersions = stocks.flatMap((s: any) => s.versions);
+  const solana = {
+    tokens: solVersions.length,
+    liq: solVersions.reduce((a: number, v: any) => a + (v.liq ?? 0), 0),
+    vol24: solVersions.reduce((a: number, v: any) => a + (v.vol24 ?? 0), 0),
+    venues: [...new Set(solVersions.flatMap((v: any) => (v.pools ?? []).map((p: any) => p.name)))].length,
+    pools: solVersions.reduce((a: number, v: any) => a + (v.pools ?? []).reduce((b: number, p: any) => b + p.pools, 0), 0),
+  };
   const data = {
     asOf: startedAt,
+    solana,
     quotesAsOf,
     mode: OFFLINE ? "snapshot" : "live",
     limits: LIMITS,

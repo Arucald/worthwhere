@@ -28,7 +28,17 @@ export type Version = {
   buy: (number | null)[];
   /** Loss in percent when the same tokens are sold straight back, per bucket. */
   rt: (number | null)[];
+  /** Solana pools for this token by venue (CoinGecko onchain, hourly). Pools against USDC/USDT/SOL with $10K+ liquidity only. */
+  pools?: SolPool[];
+  /** Hourly closes over the last day from the deepest pool, oldest first. */
+  spark?: number[] | null;
+  liq?: number;
+  vol24?: number;
+  /** Liquidity-weighted pool price, USD. */
+  px?: number | null;
+  chg24?: number | null;
 };
+export type SolPool = { dex: string; name: string; jup: string | null; liq: number; vol: number; px: number; chg: number | null; pools: number; top: string };
 export type Stock = {
   id: string;
   tic: string;
@@ -59,6 +69,8 @@ export type MarketData = {
     coveredPerp: number;
   };
   stocks: Stock[];
+  /** Solana-only totals over the tracked tokens' pools. */
+  solana?: { tokens: number; liq: number; vol24: number; venues: number; pools: number };
   cex: { name: string; vol: number; spread: number | null }[];
   chains: { name: string; vol: number; dex: string[] }[];
   issuers: { name: string; vol: number; share: number }[];

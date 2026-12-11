@@ -3,6 +3,8 @@ import { Check, ChevronDown, ExternalLink, RotateCw } from "lucide-react";
 import { colors, LIMITS, RESTRICTED, unitScale, assertUnitsTradable, unitsTransition, type Ranked, type BuyQuote, type MintUnits } from "../../../packages/quotes/src/index";
 import { Lang, sp, useTx, cash, usd, tokens, pct, ago, stamp, useNow, go, setQuery, IssuerName, IssuerMark, StockMark, TokenIcon, Dialog, issuerVar, Count, type Route } from "./core";
 import { useLookalikes } from "./lookalikes";
+import { useVenueCells, aggCells, type Cell } from "./venues";
+import { QuoteGrid, Burst, cellVenue } from "./QuoteGrid";
 import { useMarket, findStock, hourlyBasis } from "./marketData";
 import {
   useQuotes,
@@ -108,7 +110,9 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
     [picked, setPicked] = useState<string | null>(route.q.get("issuer")),
     [receipt, setReceipt] = useState<null | { issuer: string; tokens: number; amount: number; symbol: string }>(null),
     [open, setOpen] = useState(false),
-    [sheet, setSheet] = useState(false);
+    [sheet, setSheet] = useState(false),
+    [manualN, setManualN] = useState(0),
+    [t0, setT0] = useState(() => Date.now());
   const typed = parseAmount(text);
   useEffect(() => {
     const id = setTimeout(() => {
@@ -162,14 +166,35 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                 : stale
                   ? tx("报价已过期，重新询价", "Quote expired, ask again")
                   : "";
+  // The issuer × venue grid: Jupiter's own route per issuer plus live single-venue quotes.
+  const venueKey = `${symbol}|${amount}|${manualN}`;
+  useEffect(() => setT0(Date.now()), [venueKey]);
+  const venueCells = useVenueCells(m, symbol, amount, venueKey, !(run && run.status === "done" && run.source !== "live"));
+  const cells: Cell[] = [...aggCells(run), ...venueCells];
+  const okCells = cells.filter((c) => c.state === "ok" && c.tokens! > 0);
+  const cooking = typed !== null && !receipt && run?.status !== "failed" &&
+    (!run || (run.status === "loading" && !refreshing) || venueCells.some((c) => c.state === "waiting") || now - t0 < 2600);
+  const bestCell = chosen ? okCells.filter((c) => c.issuer === chosen.issuer).sort((a, b) => b.tokens! - a.tokens!)[0] ?? null : null;
+  const bestTokens = bestCell?.tokens ?? chosen?.shares ?? 0;
+  const lowest = [...okCells].sort((a, b) => a.tokens! - b.tokens!)[0] ?? null;
+  const worstCell = lowest && bestCell && lowest.key !== bestCell.key && lowest.tokens! < bestTokens ? lowest : null;
+  const refPx = chosen ? (chosen.reference ?? chosen.price) : 0;
+  const edge = worstCell ? (bestTokens - worstCell.tokens!) * refPx : 0;
+  const syms = Object.fromEntries(findStock(m, symbol).versions.map((x) => [x.iss, x.sym]));
+  const answered = cells.filter((c) => c.state !== "waiting").length;
+  const poolNames = [...new Set(venueCells.map((c) => c.venue))].slice(0, 3).join(tx("、", ", "));
+  const frac = cells.length ? answered / cells.length : 0;
+  const cookStep = frac < 0.25 ? tx("核对正版合约，排除冒名代币…", "Checking official contracts, dropping lookalikes…")
+    : frac < 0.55 ? tx("问 Jupiter 和做市商…", "Asking Jupiter and its market makers…")
+    : frac < 1 ? tx(`问 ${poolNames || "各个池子"}…`, `Asking ${poolNames || "each pool"}…`)
+    : tx("算卖回成本，挑出最值的那一个…", "Working out sell-back costs and picking the best…");
   function confirm() {
     if (!canOrder || !run || !chosen || Date.now() - run.at >= QUOTE_TTL) return;
     const v = findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)!;
     try { if (assertUnitsTradable(v.units!) !== selectedMultiplier) return; } catch { return; }
-    const worst = ranked?.worst && ranked.worst !== chosen && ranked.worst.shares < chosen.shares ? ranked.worst : null;
-    addHolding({ symbol, issuer: chosen.issuer, mint: chosen.mint, dec: v.dec, multiplier: selectedMultiplier!, tokens: chosen.shares, cost: run.amount,
-      edgeUsd: worst ? (chosen.shares - worst.shares) * (chosen.reference ?? chosen.price) : 0, worstIssuer: worst?.issuer });
-    setReceipt({ issuer: chosen.issuer, tokens: chosen.shares, amount: run.amount, symbol });
+    addHolding({ symbol, issuer: chosen.issuer, mint: chosen.mint, dec: v.dec, multiplier: selectedMultiplier!, tokens: bestTokens, cost: run.amount,
+      edgeUsd: Math.max(0, edge), worstIssuer: worstCell ? `${worstCell.issuer} · ${cellVenue(worstCell, tx)}` : undefined });
+    setReceipt({ issuer: chosen.issuer, tokens: bestTokens, amount: run.amount, symbol });
     setSheet(false);
   }
   const v = ranked ? verdict(ranked, tx) : null;
@@ -188,7 +213,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
     setNonce((n) => n + 1);
   }, [stale]);
   const asked = findStock(m, symbol).versions.filter((x) => !RESTRICTED.has(x.iss)).length;
-  const manual = () => { autoCount.current = 0; setAuto(false); setNonce((n) => n + 1); };
+  const manual = () => { autoCount.current = 0; setAuto(false); setNonce((n) => n + 1); setManualN((n) => n + 1); };
   return (
     <>
       <aside>
@@ -230,7 +255,8 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
       </aside>
 
       <div className="trade-content">
-        <section className={"card result" + (receipt ? " receipt" : "")} aria-live="polite">
+        <section className={"card result" + (receipt ? " receipt" : "") + (cooking ? " cooking" : "")} aria-live="polite">
+          {chosen && <Burst fire={!cooking && run?.status === "done" && run.source === "live" && !receipt && edge >= 0.01 ? venueKey : null} issuer={chosen.issuer} />}
           {receipt ? (
             <>
               <Check size={28} />
@@ -244,22 +270,22 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
             </>
           ) : typed === null ? (
             <h2 className="result-wait">{tx("先填一个金额，再比价", "Enter an amount to compare")}</h2>
-          ) : !run || run.status === "loading" ? (
-            <>
-              <p className="lead">{tx(`用 ${cash(typed)} 买${name}`, `Putting ${cash(typed)} into ${name}`)}</p>
-              <h2 className="result-wait">
-                {run
-                  ? tx(`正在问 ${asked} 家发行方，已回 ${run.issuers.filter((x) => x.state === "ok").length} 家`, `Asking ${asked} issuers, ${run.issuers.filter((x) => x.state === "ok").length} answered`)
-                  : tx("正在询价…", "Getting quotes…")}
-              </h2>
-              <ul className="result-sk" aria-hidden="true"><li /><li /><li /></ul>
-            </>
-          ) : run.status === "failed" ? (
+          ) : run?.status === "failed" ? (
             <>
               <h2 className="result-wait">{run.cause ? failText(run.cause, tx) : tx("这次一家都没回话", "No issuer answered this time")}</h2>
               <p>{tx("你的金额和股票都还在，可以直接再问一次。", "Your stock and amount are kept; ask again.")}</p>
               <button className="primary" onClick={manual}>{tx("重新询价", "Ask again")}</button>
             </>
+          ) : cooking || !run ? (
+            <div className="cook">
+              <p className="lead">{tx(`用 ${cash(typed)} 买${name}`, `Putting ${cash(typed)} into ${name}`)}</p>
+              <div className="cook-head">
+                <h2 className="cook-step" key={cookStep}>{cookStep}</h2>
+                <p className="cook-count num"><b>{answered}</b>/{Math.max(cells.length, asked)} <span>{tx("个报价", "quotes")}</span></p>
+              </div>
+              <div className="cook-bar" aria-hidden="true"><i style={{ width: `${Math.max(6, frac * 100)}%` }} /></div>
+              {cells.length > 0 ? <QuoteGrid cells={cells} syms={syms} phase="cooking" /> : <ul className="result-sk" aria-hidden="true"><li /><li /><li /></ul>}
+            </div>
           ) : (
             <>
               <p className="lead">{chosen && chosen !== best ? tx(`用 ${cash(run.amount)} 买${name}，你选了`, `Putting ${cash(run.amount)} into ${name}, you picked`) : tx(`用 ${cash(run.amount)} 买${name}，最值的是`, `Putting ${cash(run.amount)} into ${name}, the best deal is`)}</p>
@@ -269,15 +295,22 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                     <IssuerMark issuer={chosen.issuer} size={44} />
                     <h2>{chosen.issuer}</h2>
                   </div>
+                  {worstCell && edge >= 0.01 ? (
+                    <div className="win" key={venueKey}>
+                      <span className="win-label">{tx("比最差的选择多拿", "More than the worst choice")}</span>
+                      <b className="win-num num">+<Count value={edge} fmt={usd} from={0} ms={1200} /></b>
+                      <small>{tx(`最差的选择是在 ${cellVenue(worstCell, tx)} 买 ${worstCell.issuer} 版，只到手 ${tokens(worstCell.tokens!)} 枚`, `The worst choice: ${worstCell.issuer} via ${cellVenue(worstCell, tx)}, only ${tokens(worstCell.tokens!)} tokens`)}</small>
+                    </div>
+                  ) : okCells.length > 1 ? (
+                    <div className="win calm"><span className="win-label">{tx("这次每个报价都差不多，选哪个都不亏", "Every quote is close this time; none is a bad pick")}</span></div>
+                  ) : null}
                   <p className="result-main">
                     {chosen === best
-                      ? ranked?.close
-                        ? tx(`预计到手 ${tokens(chosen.shares)} 枚，几家差不到 ${usd(Math.max(0.01, ranked.costUsd ?? 0))}`, `Expect ${tokens(chosen.shares)} tokens; all within ${usd(Math.max(0.01, ranked.costUsd ?? 0))}`)
-                        : ranked?.second
-                          ? tx(`预计到手 ${tokens(chosen.shares)} 枚，比第二名多拿 ${usd(ranked.gapUsd ?? 0)}`, `Expect ${tokens(chosen.shares)} tokens, ${usd(ranked.gapUsd ?? 0)} more than the runner-up`)
-                          : tx(`预计到手 ${tokens(chosen.shares)} 枚`, `Expect ${tokens(chosen.shares)} tokens`)
-                      : tx(`预计到手 ${tokens(chosen.shares)} 枚，比 ${best?.issuer} 少拿 ${usd(vsBest)}`, `Expect ${tokens(chosen.shares)} tokens, ${usd(vsBest)} less than ${best?.issuer}`)}
+                      ? tx(`预计到手 ${tokens(bestTokens)} 枚，走 ${bestCell ? cellVenue(bestCell, tx) : "Jupiter"} 成交`, `Expect ${tokens(bestTokens)} tokens via ${bestCell ? cellVenue(bestCell, tx) : "Jupiter"}`)
+                      : tx(`预计到手 ${tokens(bestTokens)} 枚，比 ${best?.issuer} 少拿 ${usd(vsBest)}`, `Expect ${tokens(bestTokens)} tokens, ${usd(vsBest)} less than ${best?.issuer}`)}
                   </p>
+                  {okCells.length > 1 && <p className="saved">{tx(`替你问了 ${okCells.length} 个报价、核对了 ${Object.keys(syms).length} 个官方合约，你只点了一次。`, `${okCells.length} quotes asked and ${Object.keys(syms).length} official contracts checked, in one click.`)}</p>}
+                  {okCells.length > 1 && <QuoteGrid cells={cells} syms={syms} phase="done" best={bestCell?.key} worst={worstCell?.key} />}
                   {ranked && <Reasons symbol={symbol} res={ranked} chosen={chosen} router={chosenRouter} />}
                 </>
               ) : (
@@ -293,7 +326,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                   <button className="primary" onClick={manual}>{blocked}</button>
                 ) : (
                   <button className="primary" disabled={!canOrder} onClick={() => setSheet(true)}>
-                    {canOrder && chosen ? tx(`模拟买入 ${tokens(chosen.shares)} 枚`, `Simulated buy: ${tokens(chosen.shares)} tokens`) : blocked}
+                    {canOrder && chosen ? tx(`模拟买入 ${tokens(bestTokens)} 枚`, `Simulated buy: ${tokens(bestTokens)} tokens`) : blocked}
                   </button>
                 )}
                 <p className="source">
@@ -374,7 +407,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               <div className="ticket-head">
                 <TokenIcon mint={chosen.mint} issuer={chosen.issuer} size={40} />
                 <div>
-                  <h2>{tx(`买入 ${tokens(chosen.shares)} 枚 ${findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)?.sym ?? symbol}`, `Buy ${tokens(chosen.shares)} ${findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)?.sym ?? symbol}`)}</h2>
+                  <h2>{tx(`买入 ${tokens(bestTokens)} 枚 ${findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)?.sym ?? symbol}`, `Buy ${tokens(bestTokens)} ${findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)?.sym ?? symbol}`)}</h2>
                   <small>{tx(`${chosen.issuer} 发行的${name}，支付 ${cash(run.amount)} USDC`, `${name} issued by ${chosen.issuer}, paying ${cash(run.amount)} USDC`)}</small>
                 </div>
               </div>
@@ -382,7 +415,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               <Reasons symbol={symbol} res={ranked} chosen={chosen} router={chosenRouter} />
               <dl className="ticket-route">
                 <dt>{tx("怎么成交", "How it fills")}</dt>
-                <dd>{tx(`通过 Jupiter 成交（${routeName(chosenRouter, tx)}），你的钱包签一次名，代币直接到你自己的钱包。`, `Filled through Jupiter (${routeName(chosenRouter, tx)}); you sign once and the tokens land in your own wallet.`)}</dd>
+                <dd>{tx(`走 ${bestCell ? cellVenue(bestCell, tx) : "Jupiter"} 成交，你的钱包签一次名，代币直接到你自己的钱包。`, `Fills via ${bestCell ? cellVenue(bestCell, tx) : "Jupiter"}; you sign once and the tokens land in your own wallet.`)}</dd>
                 <dt>{tx("比赛版", "Contest build")}</dt>
                 <dd>{tx("不连钱包，只记进你的模拟持仓，之后按实时报价算盈亏。", "No wallet: the buy goes into your simulated portfolio and is valued at live quotes.")}</dd>
               </dl>

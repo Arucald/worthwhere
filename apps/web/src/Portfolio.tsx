@@ -76,7 +76,7 @@ export default function Portfolio() {
             <p><span>{tx("投入", "Put in")}</span><b className="num">{cash(cost, 2)}</b></p>
             <p><span>{tx("现在值", "Worth now")}</span><b className="num">{allIn ? cash(worth, 2) : loading ? "…" : "—"}</b></p>
             <p><span>{tx("盈亏", "Gain / loss")}</span><b className={"num " + (allIn ? (pnl >= 0 ? "up" : "down") : "")}>{allIn ? `${pnl >= 0 ? "+" : "−"}${cash(Math.abs(pnl), 2)}` : loading ? "…" : "—"}</b></p>
-            <p className="edge"><span>{tx("选对发行方，多拿到", "Extra from picking right")}</span><b className="num">{usd(edge)}</b></p>
+            <p className="edge"><span>{tx("靠比价一共多拿到", "Extra from comparing, all buys")}</span><b className="num">{usd(edge)}</b></p>
           </section>
           <section className="card portfolio-list">
             <div className="section-heading">

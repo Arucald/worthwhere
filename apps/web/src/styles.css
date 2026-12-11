@@ -2158,3 +2158,62 @@ img.stock-mark.logo { display: inline-block; flex: none; border-radius: 50%; obj
 /* let the prism's own dark canvas melt into the hero light instead of showing a box */
 .hero-art .prism canvas { -webkit-mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, #000 52%, transparent 100%); mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, #000 52%, transparent 100%); }
 .modal:has(.ticket) { overflow: hidden; }
+
+/* ===== 2026-12-11 trade: cooking grid, reveal, win ===== */
+:root { --gain: #3ddc97; --gain-bg: rgba(61, 220, 151, .12); --loss: #ff5c6c; --loss-bg: rgba(255, 92, 108, .12); }
+.card.result { position: relative; overflow: hidden; }
+.burst { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.cook { display: flex; flex-direction: column; gap: 14px; }
+.cook-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.cook-step { margin: 0; font-size: 26px; line-height: 1.25; animation: rowIn .45s both; }
+.cook-count { margin: 0; font-size: 15px; color: var(--muted); white-space: nowrap; }
+.cook-count b { font-size: 30px; color: var(--text); margin-right: 2px; }
+.cook-bar { height: 4px; border-radius: 2px; background: var(--line-soft); overflow: hidden; position: relative; }
+.cook-bar i { display: block; height: 100%; border-radius: 2px; background: var(--spectrum); background-size: 200% 100%; transition: width .4s cubic-bezier(.2, .8, .2, 1); animation: flow 1.6s linear infinite; }
+@keyframes flow { to { background-position: -200% 0; } }
+.card.result.cooking::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 35%, rgba(160, 180, 255, .07) 50%, transparent 65%); background-size: 250% 100%; animation: sweep 1.8s ease-in-out infinite; }
+@keyframes sweep { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+
+/* the grid */
+.qgrid { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.qrow { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: center; }
+.qwho { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.qwho > span { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.qwho b { font-weight: 600; font-size: 14px; }
+.qwho small { font-size: 12px; color: var(--faint); }
+.qcells { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.qcell { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--surface-sunk); border: 1px solid var(--line-soft); min-height: 52px; }
+.qcell small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qcell b { font-size: 15px; font-weight: 600; }
+.qcell.agg { border-color: color-mix(in srgb, var(--c) 35%, var(--line-soft)); }
+.qcell.waiting b { color: var(--faint); }
+.qcell.failed b { color: var(--faint); font-size: 12px; font-weight: 400; }
+.qcell.ok { animation: cellIn .45s cubic-bezier(.2, .9, .3, 1.3) both; }
+@keyframes cellIn { from { transform: scale(.92); opacity: 0; background: color-mix(in srgb, var(--c) 40%, var(--surface-sunk)); } to { transform: none; opacity: 1; } }
+.qdots { display: inline-block; width: 28px; height: 8px; background: radial-gradient(circle, var(--muted) 2px, transparent 2.5px) 0 50% / 10px 8px repeat-x; animation: dots 1s steps(3) infinite; }
+@keyframes dots { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.qcell em { position: absolute; top: 6px; right: 8px; font-style: normal; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 6px; }
+.qgrid.done .qcell.best { border-color: var(--gain); background: linear-gradient(135deg, var(--gain-bg), color-mix(in srgb, var(--c) 14%, var(--surface-sunk))); box-shadow: 0 0 0 1px var(--gain), 0 0 22px rgba(61, 220, 151, .25); animation: bestPop .7s cubic-bezier(.2, .9, .3, 1.4) .15s both; }
+.qgrid.done .qcell.best em { background: var(--gain); color: #06120c; }
+.qgrid.done .qcell.best b { color: var(--gain); }
+.qgrid.done .qcell.worst { border-color: color-mix(in srgb, var(--loss) 60%, transparent); background: var(--loss-bg); }
+.qgrid.done .qcell.worst em { background: var(--loss); color: #fff; }
+.qgrid.done .qcell.worst b { color: var(--loss); }
+@keyframes bestPop { 0% { transform: scale(.94); } 60% { transform: scale(1.04); } 100% { transform: none; } }
+
+/* the win */
+.win { margin: 18px 0 4px; padding: 16px 18px; border-radius: 14px; background: linear-gradient(120deg, var(--gain-bg), transparent 70%); border: 1px solid rgba(61, 220, 151, .28); display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 14px; animation: rowIn .5s .1s both; }
+.win-label { grid-column: 1 / -1; font-size: 14px; color: var(--text-2); }
+.win-num { font-size: 52px; line-height: 1.05; font-weight: 700; color: var(--gain); letter-spacing: -1px; text-shadow: 0 0 28px rgba(61, 220, 151, .35); }
+.win small { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+.win.calm { background: var(--line-soft); border-color: transparent; }
+.saved { margin: 6px 0 10px; font-size: 13px; color: var(--muted); }
+@media (max-width: 720px) {
+  .qrow { grid-template-columns: 1fr; gap: 6px; }
+  .qcells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .win-num { font-size: 40px; }
+  .cook-step { font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cook-bar i, .card.result.cooking::after, .qcell.ok, .qgrid.done .qcell.best, .win, .cook-step { animation: none !important; }
+}
