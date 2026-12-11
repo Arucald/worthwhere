@@ -60,7 +60,7 @@ export default function Market({ route }: { route: Route }) {
         <section className="card board-table">
           <div className="section-heading">
             <h2>{only ? tx(`${only} 的全部代币和池子`, `All ${only} tokens and pools`) : tx("全部代币", "All tokens")}</h2>
-            {only ? <button className="small" onClick={() => set({ stock: undefined })}>{tx("看全部", "Show all")}</button> : <small className="source">{tx("价格取池子按流动性加权；Ondo 没有池子，取 Jupiter 做市商报价", "Price is the liquidity-weighted pool price; Ondo has no pools, so its Jupiter market-maker quote is used")}</small>}
+            {only ? <button className="small" onClick={() => set({ stock: undefined })}>{tx("看全部", "Show all")}</button> : <small className="source">{tx("价格按各池子 24 小时成交加权；Ondo 没有池子，取 Jupiter 做市商报价", "Price is weighted by each pool's 24h volume; Ondo has no pools, so its Jupiter market-maker quote is used")}</small>}
           </div>
           <TokenTable rows={only ? rows.filter((r) => r.s.tic === only) : rows} expand={!!only} />
         </section>

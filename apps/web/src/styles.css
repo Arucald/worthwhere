@@ -2386,3 +2386,4 @@ button.primary.big { min-height: 56px; font-size: 17px; font-weight: 600; align-
 .result-act .source { margin: 0; }
 .idle-list .venues i { border: 1px solid var(--line); background: transparent; }
 .card.order .slide-buy { max-width: none; width: 100%; }
+.slide-buy { flex: none; height: 60px; }

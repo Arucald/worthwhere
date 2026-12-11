@@ -82,7 +82,7 @@ function StockSelect({ symbol }: { symbol: string }) {
       <span className="field-label">{tx("股票", "Stock")}</span>
       <label className="stock-pick">
         <StockMark tic={s.tic} size={36} />
-        <span className="stock-pick-text"><span><b className="num">{s.tic}</b> {en ? s.en : s.cn}</span><small>{tx(`Solana 上 ${n} 个正版可直接买`, `${n} official versions on Solana`)}</small></span>
+        <span className="stock-pick-text"><span><b className="num">{s.tic}</b> {en ? s.en : s.cn}</span><small>{tx(`Solana 上 ${n} 个正版`, `${n} official versions on Solana`)}</small></span>
         <ChevronDown size={16} aria-hidden="true" />
         <select
           aria-label={tx("股票", "Stock")}
