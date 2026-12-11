@@ -131,7 +131,7 @@ export default function Home() {
             <SourceLine run={run} />
           </div>
           <div className="actions">
-            <button className="primary" disabled={typed === null} onClick={() => go("/trade", { symbol, amount: typed ?? undefined, run: typed ? 1 : undefined })}>{tx("去比价", "Compare now")}</button>
+            <button className="primary" disabled={typed === null} onClick={() => go("/trade", { symbol })}>{tx("去比价", "Compare now")}</button>
             <button onClick={() => go("/agent")}>{tx("接入 AI Agent", "For AI agents")}</button>
           </div>
         </div>
@@ -382,7 +382,7 @@ function Board() {
                 <td><span className="issuer-cell"><IssuerMark issuer={r.best} size={24} />{r.best}</span></td>
                 <td><span className="issuer-cell muted"><IssuerMark issuer={r.worst} size={24} />{r.worst}</span></td>
                 <td><span className="cost"><b className="num">{usd(r.cost)}</b><span className="track" style={issuerVar(r.worst)}><i style={{ width: `${Math.max(3, (r.cost / max) * 100)}%` }} /></span></span></td>
-                <td className="go"><button className="small" onClick={() => go("/trade", { symbol: r.s.tic, amount: 10000 })}>{tx("去比价", "Compare")}</button></td>
+                <td className="go"><button className="small" onClick={() => go("/trade", { symbol: r.s.tic })}>{tx("去比价", "Compare")}</button></td>
               </tr>
             ))}
           </tbody>

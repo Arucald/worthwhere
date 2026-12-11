@@ -50,7 +50,6 @@ function App() {
                 </>
               )}
             </a>
-            <span className="sim-chip" title={tx("比赛版只做模拟交易，不动用任何资金", "Contest build: simulated trades, no funds move")}><i />{tx("模拟交易", "Simulated")}</span>
             <nav>
               {([
                 ["/trade", "比价交易", "Compare & trade", ArrowLeftRight],
@@ -136,7 +135,7 @@ function Ticker() {
   });
   if (!items.length) return <div className="ticker" aria-hidden="true" />;
   const one = items.map((x) => (
-    <a key={x.sym} href={"#/trade?symbol=" + x.tic} onClick={(e) => (e.preventDefault(), go("/trade", { symbol: x.tic, amount: 10000 }))}>
+    <a key={x.sym} href={"#/trade?symbol=" + x.tic} onClick={(e) => (e.preventDefault(), go("/trade", { symbol: x.tic }))}>
       <b className="num">{x.sym}</b>
       <span className="num">${x.px.toFixed(2)}</span>
       <Delta v={x.chg} />

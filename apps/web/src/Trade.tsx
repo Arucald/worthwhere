@@ -105,7 +105,7 @@ function StockSelect({ symbol }: { symbol: string }) {
 /* ================= BUY ================= */
 function Buy({ symbol, route }: { symbol: string; route: Route }) {
   const tx = useTx(), en = useContext(Lang), m = useMarket(), now = useNow(1000);
-  const initial = parseAmount(route.q.get("amount") || "");
+  const initial: number | null = null;
   const [text, setText] = useState(initial ? String(initial) : ""),
     [amount, setAmount] = useState<number | null>(initial),
     [nonce, setNonce] = useState(0),
@@ -116,11 +116,12 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
     [manualN, setManualN] = useState(0),
     [t0, setT0] = useState(() => Date.now()),
     // Nothing is quoted until the person asks: a link may pre-fill the stock and amount, but only run=1 starts at once.
-    [started, setStarted] = useState(() => route.q.get("run") === "1" && initial !== null),
+    // Nothing is quoted until the person presses Compare, however they arrived.
+    [started, setStarted] = useState(false),
     [wallet, setWallet] = useState(false),
     [won, setWon] = useState<{ edge: number; worst: string } | null>(null);
   const resultRef = useRef<HTMLElement>(null);
-  useEffect(() => { if (route.q.get("run")) setQuery({ run: undefined }); }, []);
+  useEffect(() => { if (route.q.get("run") || route.q.get("amount")) setQuery({ run: undefined, amount: undefined }); }, []);
   const typed = parseAmount(text);
   useEffect(() => {
     const id = setTimeout(() => {
@@ -303,7 +304,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               <p>{tx(`记作花了 ${cash(receipt.amount)}，已经放进你的模拟持仓，之后按实时报价算现在值多少。比赛版只做模拟，没有花真钱，也没有上链。`, `Recorded as ${cash(receipt.amount)} and added to your simulated portfolio, valued at live quotes from now on. This contest build only simulates: no real money, nothing onchain.`)}</p>
               <div className="actions">
                 <button className="primary" onClick={() => go("/portfolio")}>{tx("看我的持仓", "See my portfolio")}</button>
-                <button onClick={() => (setReceipt(null), manual())}>{tx("再比一笔", "Compare another")}</button>
+                <button onClick={() => (setReceipt(null), setStarted(false), setText(""), setQuery({ amount: undefined }))}>{tx("再比一笔", "Compare another")}</button>
                 <button onClick={() => (setQuery({ side: "sell" }), dispatchEvent(new Event("ww:route")))}>{tx("去卖出", "Go to sell")}</button>
               </div>
             </>

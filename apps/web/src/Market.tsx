@@ -103,7 +103,7 @@ function Heatmap({ rows, metric, onMetric }: { rows: Row[]; metric: "chg" | "pre
           return (
             <button key={r.v.mint} className="tile" title={`${r.v.sym} · ${r.v.iss} · ${v == null ? "—" : (v > 0 ? "+" : "") + v.toFixed(2) + "%"}`}
               style={{ left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%`, width: `${(w / W) * 100}%`, height: `${(h / H) * 100}%`, background: heatColor(v, metric) }}
-              onClick={() => go("/trade", { symbol: r.s.tic, amount: 10000 })}>
+              onClick={() => go("/trade", { symbol: r.s.tic })}>
               {mid && <b className="num" style={{ fontSize: big ? Math.min(22, Math.max(13, w / 9)) : 11 }}>{r.v.sym}</b>}
               {mid && <span className="num">{v == null ? "—" : (v > 0 ? "+" : "") + v.toFixed(big ? 2 : 1) + "%"}</span>}
               {big && <small>{r.v.iss}</small>}
@@ -172,7 +172,7 @@ function TokenTable({ rows, expand }: { rows: Row[]; expand: boolean }) {
                     <td className="n num">{r.v.liq ? big(r.v.liq, en) : "—"}</td>
                     <td className="n num">{r.v.vol24 ? big(r.v.vol24, en) : "—"}</td>
                     <td><span className="venues">{(r.v.pools ?? []).length ? (r.v.pools ?? []).slice(0, 4).map((p) => <i key={p.dex}>{p.name}</i>) : <i className="mm">{tx("Jupiter 做市商", "Jupiter market makers")}</i>}</span></td>
-                    <td className="n"><button className="small" onClick={() => go("/trade", { symbol: s.tic, amount: 10000, issuer: r.v.iss })}>{tx("去比价", "Compare")}</button></td>
+                    <td className="n"><button className="small" onClick={() => go("/trade", { symbol: s.tic })}>{tx("去比价", "Compare")}</button></td>
                   </tr>
                   {expand && (r.v.pools ?? []).map((p) => (
                     <tr key={r.v.mint + p.dex} className="pool-row">
