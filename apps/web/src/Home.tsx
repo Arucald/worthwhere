@@ -182,7 +182,7 @@ function Onchain() {
   const tx = useTx(), en = useContext(Lang), m = useMarket();
   const d = new Date(m.asOf);
   const ok = m.settled !== false;
-  const sol = m.solana;
+  const sol = m.solana ? { ...m.solana, tokens: m.stocks.reduce((n, x) => n + x.versions.filter((v) => !RESTRICTED.has(v.iss)).length, 0) } : null;
   return (
     <section className="home-band">
       <div className="band-lead">

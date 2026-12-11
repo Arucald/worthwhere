@@ -2292,3 +2292,4 @@ img.stock-mark.logo { display: inline-block; flex: none; border-radius: 50%; obj
 }
 @media (prefers-reduced-motion: reduce) { .ticker-track { animation: none; } .ticker { overflow-x: auto; } }
 .ver-trend { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.band-nums b { white-space: nowrap; }
