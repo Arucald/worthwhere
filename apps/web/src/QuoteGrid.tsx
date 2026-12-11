@@ -31,7 +31,7 @@ export function QuoteGrid({ cells, syms, phase, best, worst }: {
             <span><b>{iss}</b><small className="num">{syms[iss] ?? ""}</small></span>
           </span>
           <span className="qcells">
-            {cells.filter((c) => c.issuer === iss).map((c, i) => (
+            {cells.filter((c) => c.issuer === iss && !(phase === "done" && c.kind === "pool" && c.state === "failed")).map((c, i) => (
               <span role="cell" key={c.key}
                 className={"qcell " + c.state + (c.kind === "agg" ? " agg" : "") + (best === c.key ? " best" : "") + (worst === c.key ? " worst" : "")}
                 style={{ ["--d" as string]: `${(r * 3 + i) * 70}ms` }}>
