@@ -82,7 +82,7 @@ function StockSelect({ symbol }: { symbol: string }) {
       <span className="field-label">{tx("股票", "Stock")}</span>
       <label className="stock-pick">
         <StockMark tic={s.tic} size={36} />
-        <span className="stock-pick-text"><span><b className="num">{s.tic}</b> {en ? s.en : s.cn}</span><small>{tx(`Solana 上 ${n} 个正版`, `${n} official versions on Solana`)}</small></span>
+        <span className="stock-pick-text"><span><b className="num">{s.tic}</b> {en ? s.en : s.cn}</span><small>{tx(`Solana 上 ${n} 个正版`, `${n} official versions`)}</small></span>
         <ChevronDown size={16} aria-hidden="true" />
         <select
           aria-label={tx("股票", "Stock")}
@@ -806,7 +806,7 @@ function StockPicker() {
       <p>{tx("选一只，再填金额。我们会替你问遍它在 Solana 上的每个正版和每个池子。", "Pick one, then an amount. We'll ask every official version and every Solana pool for you.")}</p>
       <div className="picker-grid">
         {m.stocks.map((s) => {
-          const v = [...s.versions].filter((x) => x.px && x.px > 0).sort((a, b) => (b.vol24 ?? 0) - (a.vol24 ?? 0))[0];
+          const v = [...s.versions].filter((x) => x.px && x.px > 0).sort((a, b) => Number(!!b.spark) - Number(!!a.spark) || (b.vol24 ?? 0) - (a.vol24 ?? 0))[0];
           const open = s.versions.filter((x) => !RESTRICTED.has(x.iss));
           const pools = open.reduce((a, x) => a + (x.pools ?? []).reduce((b, p) => b + p.pools, 0), 0);
           return (

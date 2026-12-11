@@ -123,7 +123,7 @@ function Ticker() {
   const m = useMarket(), en = useContext(Lang);
   if (m.settled === false) return <div className="ticker" aria-hidden="true" />;
   const items = m.stocks.flatMap((s) => {
-    const v = [...s.versions].filter((x) => x.px && x.px > 0).sort((a, b) => (b.vol24 ?? 0) - (a.vol24 ?? 0))[0];
+    const v = [...s.versions].filter((x) => x.px && x.px > 0).sort((a, b) => Number(!!b.spark) - Number(!!a.spark) || (b.vol24 ?? 0) - (a.vol24 ?? 0))[0];
     if (!v) return [];
     const prem = s.stock?.px ? (v.px! / s.stock.px - 1) * 100 : null;
     return [{ tic: s.tic, sym: v.sym, px: v.px!, chg: v.chg24 ?? null, prem }];
