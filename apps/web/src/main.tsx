@@ -1,9 +1,9 @@
-import React, { useEffect, useState, lazy, Suspense } from "react";
+import React, { useContext, useEffect, useState, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { Wallet } from "lucide-react";
 import { useMotion } from "./useMotion";
-import { Lang, initialLanguage, useRoute, useScrollMemory, go, Dialog } from "./core";
-import { MarketCtx, useMarketData } from "./marketData";
+import { Lang, initialLanguage, useRoute, useScrollMemory, go, Dialog, Delta } from "./core";
+import { MarketCtx, useMarketData, useMarket } from "./marketData";
 import Home from "./Home";
 import "./tokens.css";
 import "./styles.css";
@@ -35,6 +35,7 @@ function App() {
   return (
     <Lang.Provider value={english}>
       <MarketCtx.Provider value={market}>
+        <Ticker />
         <div className="site">
           <header>
             <a className="brand" href="#/" onClick={(e) => (e.preventDefault(), go("/"))}>
@@ -47,7 +48,7 @@ function App() {
             <nav>
               {[
                 ["/trade", "比价交易", "Compare & trade"],
-                ["/market", "全市场看板", "Market dashboard"],
+                ["/market", "Solana 看板", "Solana board"],
                 ["/portfolio", "模拟持仓", "Portfolio"],
                 ["/agent", "接入 AI Agent", "For AI agents"],
               ].map(([to, z, e]) => (
@@ -116,3 +117,29 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
+
+/** A slow tape of the tracked stocks' deepest Solana token: price, 24h move and the gap to the real stock. Pauses on hover. */
+function Ticker() {
+  const m = useMarket(), en = useContext(Lang);
+  if (m.settled === false) return <div className="ticker" aria-hidden="true" />;
+  const items = m.stocks.flatMap((s) => {
+    const v = [...s.versions].filter((x) => x.px && x.px > 0).sort((a, b) => (b.liq ?? 0) - (a.liq ?? 0))[0];
+    if (!v) return [];
+    const prem = s.stock?.px ? (v.px! / s.stock.px - 1) * 100 : null;
+    return [{ tic: s.tic, sym: v.sym, px: v.px!, chg: v.chg24 ?? null, prem }];
+  });
+  if (!items.length) return <div className="ticker" aria-hidden="true" />;
+  const one = items.map((x) => (
+    <a key={x.sym} href={"#/trade?symbol=" + x.tic} onClick={(e) => (e.preventDefault(), go("/trade", { symbol: x.tic, amount: 10000 }))}>
+      <b className="num">{x.sym}</b>
+      <span className="num">${x.px.toFixed(2)}</span>
+      <Delta v={x.chg} />
+      {x.prem != null && <small className="num">{en ? "vs stock " : "比正股 "}{x.prem > 0 ? "+" : ""}{x.prem.toFixed(2)}%</small>}
+    </a>
+  ));
+  return (
+    <div className="ticker" role="region" aria-label={en ? "Solana stock tokens, last 24h" : "Solana 美股代币行情"}>
+      <div className="ticker-track">{one}<span aria-hidden="true" className="ticker-dup">{one}</span></div>
+    </div>
+  );
+}

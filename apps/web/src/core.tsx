@@ -268,3 +268,27 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     </div>
   );
 }
+
+/** A tiny line of recent prices: green when the last point is above the first, red when below. */
+export function Spark({ data, w = 96, h = 28 }: { data: number[] | null | undefined; w?: number; h?: number }) {
+  if (!data || data.length < 2) return <span className="spark none" style={{ width: w, height: h }} aria-hidden="true" />;
+  const lo = Math.min(...data), hi = Math.max(...data), span = hi - lo || 1;
+  const pts = data.map((v, i) => [(i / (data.length - 1)) * (w - 4) + 2, h - 3 - ((v - lo) / span) * (h - 6)] as const);
+  const up = data[data.length - 1] >= data[0];
+  const d = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
+  const [ex, ey] = pts[pts.length - 1];
+  return (
+    <svg className={"spark " + (up ? "up" : "down")} width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+      <path d={`${d}L${ex},${h}L2,${h}Z`} className="area" />
+      <path d={d} className="line" />
+      <circle cx={ex} cy={ey} r="2.5" className="dot" />
+    </svg>
+  );
+}
+/** Signed percent with its colour class: gain (green) or loss (red). */
+export function Delta({ v, d = 2, invert = false }: { v: number | null | undefined; d?: number; invert?: boolean }) {
+  if (v == null || !Number.isFinite(v)) return <span className="delta none">—</span>;
+  const good = invert ? v < 0 : v > 0;
+  const cls = Math.abs(v) < 0.005 ? "flat" : good ? "gain" : "loss";
+  return <span className={"delta num " + cls}>{v > 0 ? "▲" : v < 0 ? "▼" : ""}{Math.abs(v).toFixed(d)}%</span>;
+}

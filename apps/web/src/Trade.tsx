@@ -23,7 +23,7 @@ import {
 } from "./live";
 import { verdict, rowTag, reasonText, SourceLine, failText } from "./verdicts";
 import { Reasons } from "./checks";
-import { VenueTable } from "./Market";
+import { PoolTable } from "./Market";
 
 /** Each issuer's own page on who can hold and trade its tokens. */
 export const ISSUER_RULES: Record<string, string> = {
@@ -341,7 +341,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
         {typed !== null && run && run.status !== "failed" && (
           <section className="card compare">
             <div className="section-heading">
-              <h2>{tx("各家能给多少", "What each issuer gives")}</h2>
+              <h2>{tx("换一家发行机构", "Switch issuer")}</h2>
               {run.source === "live" && <small className="source">{tx("点一家，按它下单", "Pick one to order from it")}</small>}
             </div>
             <div className="pick-list" role="radiogroup" aria-label={tx("选择发行方", "Choose an issuer")}>
@@ -539,7 +539,7 @@ function Details({ run, symbol }: { run: QuoteRun; symbol: string }) {
         <summary>{tx("看 Jupiter 原始返回", "Show raw Jupiter responses")}</summary>
         <pre>{JSON.stringify(run.ranked.rows.map((r) => ({ issuer: r.issuer, ...(r.raw as object) })), null, 2)}</pre>
       </details>
-      <VenueTable stock={s} compact />
+      <PoolTable stock={s} />
     </div>
   );
 }

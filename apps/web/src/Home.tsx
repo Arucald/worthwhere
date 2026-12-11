@@ -179,16 +179,17 @@ function AgentSample() {
 }
 
 function Onchain() {
-  const tx = useTx(), en = useContext(Lang), m = useMarket(), k = m.kpis;
+  const tx = useTx(), en = useContext(Lang), m = useMarket();
   const d = new Date(m.asOf);
   const ok = m.settled !== false;
+  const sol = m.solana;
   return (
     <section className="home-band">
       <div className="band-lead">
       <h2 className="num">
-        {ok ? tx(`${k.tokenCount.toLocaleString("en-US")} 只美股和 ETF，`, `${k.tokenCount.toLocaleString("en-US")} US stocks and ETFs`) : tx("美股和 ETF，", "US stocks and ETFs")}
+        {ok && sol ? tx(`在 Solana 上，${m.stocks.length} 只热门美股`, `On Solana, ${m.stocks.length} popular US stocks`) : tx("在 Solana 上，热门美股", "On Solana, popular US stocks")}
         <br />
-        {tx("已经有了链上版本。", "now have onchain versions.")}
+        {ok && sol ? tx(`已经有 ${sol.tokens} 个正版代币。`, `already have ${sol.tokens} official tokens.`) : tx("已经有了正版代币。", "already have official tokens.")}
       </h2>
       <ul className="band-facts">
         <li>{tx("用 USDC 买，几十美元起", "Bought with USDC, from a few dollars")}</li>
@@ -198,10 +199,10 @@ function Onchain() {
       </div>
       <div>
         <div className="band-nums">
-          <p><b className="num">{ok ? big(k.tokenCap, en) : "—"}</b><span>{tx("代币总市值", "Token market cap")}</span></p>
-          <p><b className="num">{ok ? big(k.tokenVol, en) : "—"}</b><span>{ok ? tx(`最活跃的 ${k.tokenVolCount.toLocaleString("en-US")} 个，一天成交`, `One day's volume, top ${k.tokenVolCount.toLocaleString("en-US")}`) : tx("一天成交", "One day's volume")}</span></p>
+          <p><b className="num">{ok && sol ? big(sol.liq, en) : "—"}</b><span>{tx("池子里的流动性", "Pool liquidity")}</span></p>
+          <p><b className="num">{ok && sol ? big(sol.vol24, en) : "—"}</b><span>{ok && sol ? tx(`过去 24 小时成交，分布在 ${sol.venues} 个交易场所`, `Traded in 24h across ${sol.venues} venues`) : tx("过去 24 小时成交", "Traded in 24h")}</span></p>
         </div>
-        <small className="source">{tx(`数据：CoinGecko，${d.getMonth() + 1} 月 ${d.getDate()} 日`, `Data: CoinGecko, ${d.toLocaleString("en-US", { month: "short" })} ${d.getDate()}`)}</small>
+        <small className="source">{tx(`数据：CoinGecko 链上数据，${d.getMonth() + 1} 月 ${d.getDate()} 日`, `Data: CoinGecko onchain, ${d.toLocaleString("en-US", { month: "short" })} ${d.getDate()}`)}</small>
       </div>
     </section>
   );

@@ -140,6 +140,9 @@ export const SOLANA_VENUES: Record<string, { name: string; jup: string | null }>
   humidifi: { name: "HumidiFi", jup: "HumidiFi" },
   tessera: { name: "Tessera", jup: "TesseraV" },
   stabble: { name: "Stabble", jup: "Stabble Weighted Swap" },
+  zerofi: { name: "ZeroFi", jup: "ZeroFi" },
+  "pancakeswap-v3-solana": { name: "PancakeSwap", jup: "PancakeSwap" },
+  "meteora-dlmm": { name: "Meteora DLMM", jup: "Meteora DLMM" },
 };
 /** Pools against these count as places to buy with dollars; pools against meme tokens do not. */
 const CASH_SIDE = new Set([
