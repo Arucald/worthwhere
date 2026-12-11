@@ -1,161 +1,146 @@
-import React, { useContext, useEffect, useRef, useState } from "react";
-import { Lang, useTx, cash, tokens } from "./core";
+import React, { useState } from "react";
+import { useTx, cash, tokens, issuerVar, IssuerMark } from "./core";
 import { useMarket } from "./marketData";
-import { useQuotes } from "./live";
 import { StockPicker, AmountPicker } from "./pickers";
+import { compare, type CompareResult } from "../../../packages/agent/compare";
+
+const REPO = "https://github.com/Arucald/worthwhere";
+const QUOTES_URL = "https://arucald.github.io/worthwhere/data/quotes.json";
+
+/** Plain JSON, with the best and avoid blocks picked out in colour. */
+function JsonView({ value }: { value: unknown }) {
+  const text = JSON.stringify(value, null, 2);
+  const lines = text.split("\n");
+  let zone: "" | "best" | "avoid" = "";
+  return (
+    <pre className="ag-json">
+      {lines.map((l, i) => {
+        if (/^  "best": \{/.test(l)) zone = "best";
+        else if (/^  "avoid": \{/.test(l)) zone = "avoid";
+        const cls = zone;
+        if (zone && /^  \},?$/.test(l)) zone = "";
+        return <span key={i} className={cls}>{l + "\n"}</span>;
+      })}
+    </pre>
+  );
+}
 
 export default function Agent() {
-  const tx = useTx(), en = useContext(Lang), m = useMarket();
-  const [symbol, setSymbol] = useState("NVDA"),
+  const tx = useTx(), m = useMarket();
+  const [symbol, setSymbol] = useState("AAPL"),
     [amount, setAmount] = useState(10000),
-    [step, setStep] = useState(0),
-    [sent, setSent] = useState(0),
-    [tab, setTab] = useState("curl");
-  const run = useQuotes(m, symbol, sent ? amount : null, sent);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
-  function send() {
-    timers.current.forEach(clearTimeout);
-    setStep(1);
-    setSent((n) => n + 1);
-    [2, 3, 4].forEach((s, i) => timers.current.push(setTimeout(() => setStep(s), (i + 1) * 600)));
+    [busy, setBusy] = useState(false),
+    [res, setRes] = useState<CompareResult | null>(null),
+    [err, setErr] = useState(""),
+    [tab, setTab] = useState<"mcp" | "ts" | "http" | "cli">("mcp");
+  const tokensCount = m.stocks.reduce((n, s) => n + s.versions.filter((v) => v.iss !== "Securitize").length, 0);
+
+  async function run() {
+    setBusy(true); setErr(""); setRes(null);
+    try {
+      // The very same function the MCP tool runs, asked from this page against live Jupiter quotes.
+      setRes(await compare(symbol, amount, { market: m as any }));
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    } finally {
+      setBusy(false);
+    }
   }
-  const best = run?.ranked.best;
-  const result =
-    run?.status === "done"
-      ? [`← 200 OK`, `  best: ${best?.issuer ?? "none"} · ${best ? tokens(best.shares) : "—"} tokens`, `  source: ${run.source === "live" ? "jupiter (live)" : "hourly estimate"}`, `  tx: null  # ${tx("模拟模式不生成交易", "no transaction in simulation")}`]
-      : run?.status === "failed"
-        ? [`← 503  ${tx("一家报价都没拿到", "no quotes")}`]
-        : [`  ${tx("正在向 Jupiter 询价…", "asking Jupiter…")}`];
-  const logs = [
-    `$ GET /v1/quote?symbol=${symbol}&amount=${amount}`,
-    `← 402 Payment Required · 0.01 USDC · Solana`,
-    `→ ${tx("模拟付款后重发（不签名、不扣款）", "retry after a simulated payment (no signature, no charge)")}`,
-    ...result,
-  ];
-  const shown = step >= 4 ? logs : logs.slice(0, step);
-  const code =
-    tab === "curl"
-      ? `# ${tx("第一次请求返回 402 和付款要求", "The first request returns 402 with payment requirements")}\ncurl -i "https://api.worthwhere.example/v1/quote?symbol=NVDA&amount=10000"\n\n# ${tx("付款后带上 X-PAYMENT 头重发", "Retry with the X-PAYMENT header after paying")}\ncurl -H "X-PAYMENT: <payment>" "https://api.worthwhere.example/v1/quote?symbol=NVDA&amount=10000"`
-      : tab === "TypeScript"
-        ? `import { wrapFetchWithPayment } from "x402-fetch";\n\n// ${tx("x402-fetch 会自动付款并重发", "x402-fetch pays and retries automatically")}\nconst pay = wrapFetchWithPayment(fetch, wallet);\nconst res = await pay("https://api.worthwhere.example/v1/quote?symbol=NVDA&amount=10000");\nconst { best, ranking, tx } = await res.json();`
-        : JSON.stringify(
-            {
-              symbol: "NVDA",
-              amount_usdc: 10000,
-              best: { issuer: "Backpack", tokens: 65.912, price: 151.718 },
-              ranking: [
-                { issuer: "Backpack", tokens: 65.912, sell_back_loss_pct: 0.32 },
-                { issuer: "Ondo", tokens: 65.796, sell_back_loss_pct: 0.38 },
-              ],
-              tx: "<base64 unsigned transaction, when a wallet is given>",
-            },
-            null,
-            2,
-          );
+
+  const snippets: Record<typeof tab, { title: string; body: string }> = {
+    mcp: {
+      title: tx("加到 Claude、Cursor 或任何 MCP 客户端", "Add to Claude, Cursor or any MCP client"),
+      body: `# ${tx("1. 拿到代码", "1. Get the code")}\ngit clone ${REPO}\ncd worthwhere && pnpm install\n\n# ${tx("2a. Claude Code", "2a. Claude Code")}\nclaude mcp add worthwhere -- npx tsx $PWD/mcp/server.ts\n\n# ${tx("2b. Claude Desktop / Cursor 的配置", "2b. Claude Desktop / Cursor config")}\n{\n  "mcpServers": {\n    "worthwhere": {\n      "command": "npx",\n      "args": ["tsx", "/path/to/worthwhere/mcp/server.ts"]\n    }\n  }\n}`,
+    },
+    ts: {
+      title: tx("在你自己的 Agent 代码里调用", "Call it from your own agent code"),
+      body: `import { compare } from "./worthwhere/packages/agent/compare";\n\nconst r = await compare("AAPL", 10000);\n\nr.best;   // ${tx("该买的正版和场所、到手枚数、和正股差多少", "token and venue to buy, tokens, gap to the stock")}\nr.avoid;  // ${tx("别碰的那个，少拿多少美元", "the one to avoid, and how many dollars less")}\nr.quotes; // ${tx("背后每一个实时报价", "every live quote behind it")}`,
+    },
+    http: {
+      title: tx("不写代码：每小时更新的 JSON", "No code: hourly JSON"),
+      body: `curl ${QUOTES_URL}\n\n# ${tx("每只股票在 $1K / $10K / $50K 时：", "For each stock at $1K / $10K / $50K:")}\n# best  → ${tx("到手最多的正版代币", "the official token that gives the most")}\n# avoid → ${tx("少拿最多的那个，差多少美元", "the one that gives least, and by how much")}`,
+    },
+    cli: {
+      title: tx("命令行", "Command line"),
+      body: `npx tsx scripts/compare.ts AAPL 10000`,
+    },
+  };
+
   return (
-    <main className="agent-page">
-      <section className="split agent-hero">
+    <main className="agent-page ag">
+      <section className="ag-hero">
         <div>
-          <h1>
-            {tx("下一位买家，", "The next buyer")}
-            <br />
-            {tx("可能是 AI。", "may be an AI.")}
-          </h1>
-          <p>
+          <h1>{tx("下一位买家，", "The next buyer")}<br />{tx("可能是 AI。", "may be an AI.")}</h1>
+          <p className="ag-lead">
             {tx(
-              "你的 Agent 要帮用户买美股代币时，调一次接口，就知道哪家到手最多。按次付 0.01 USDC，不用注册，不用 API key。",
-              "When your agent buys a stock token for a user, one call tells it which issuer gives the most. 0.01 USDC per call, no sign-up, no API key.",
+              "给你的 Agent 一个比价工具：告诉它买哪只股票、花多少 USDC，它拿回该买哪个正版、走哪个场所、别碰哪个，以及背后的每一个实时报价。免费，不用注册，不用 key。",
+              "Give your agent a comparison tool: tell it the stock and the USDC amount, and it gets back which official token to buy, through which venue, what to avoid, and every live quote behind it. Free, no sign-up, no key.",
             )}
           </p>
-          <p className="source warn">{tx("接口还在设计阶段，没有上线。下面的试用里，比价是真实的，付款是模拟的。", "The API is still being designed and is not live. In the demo below, quotes are real and payment is simulated.")}</p>
           <div className="actions">
-            <button className="primary" onClick={() => (document.getElementById("try")?.scrollIntoView({ behavior: "smooth" }), send())}>
-              {tx("在线试一次", "Try it")}
-            </button>
-            <a href="#/agent" onClick={(e) => (e.preventDefault(), document.getElementById("api")?.scrollIntoView({ behavior: "smooth" }))} className="button">
-              {tx("看接口设计", "See the API design")}
-            </a>
+            <button className="primary" onClick={() => (document.getElementById("try")?.scrollIntoView({ behavior: "smooth" }), run())}>{tx("在线调用一次", "Call it now")}</button>
+            <a href="#/agent" className="button" onClick={(e) => (e.preventDefault(), document.getElementById("connect")?.scrollIntoView({ behavior: "smooth" }))}>{tx("怎么接入", "How to connect")}</a>
           </div>
-          <div className="agent-spec">
-            <b>
-              0.01 USDC<small>{tx("每次调用 · 暂定", "per call · tentative")}</small>
-            </b>
-            <b>
-              x402<small>{tx("HTTP 原生付款", "Native HTTP payments")}</small>
-            </b>
-            <b>
-              Solana<small>{tx("付款和成交", "Payment and execution")}</small>
-            </b>
-          </div>
+          <dl className="ag-spec">
+            <div><dt>MCP</dt><dd>{tx("2 个工具，Claude / Cursor 直接用", "2 tools for Claude / Cursor")}</dd></div>
+            <div><dt className="num">{m.stocks.length} · {tokensCount}</dt><dd>{tx("只美股 · 个正版代币", "stocks · official tokens")}</dd></div>
+            <div><dt>{tx("免费", "Free")}</dt><dd>{tx("无需注册和 key", "no sign-up, no key")}</dd></div>
+          </dl>
         </div>
-        <div className="terminal">
-          <div>
-            <span>● ● ●</span> {tx("演示：比价真实，付款模拟", "Demo: real quotes, simulated payment")}
+        <div className="ag-chat card">
+          <div className="ag-msg user">{tx("帮我用 1 万 USDC 买点苹果股票，链上的。", "Buy me $10,000 of Apple, onchain.")}</div>
+          <div className="ag-tool"><code>compare_stock_quote</code> <span className="num">{`{ "symbol": "AAPL", "amount_usdc": 10000 }`}</span></div>
+          <div className="ag-msg bot">
+            {tx("买 Ondo 的 AAPLon，走 Jupiter 做市商，预计到手 29.247 枚。别在 Orca 买 xStocks 版，那样会少拿 $277。我只比了官方合约，17 个同名代币都排除了。", "Buy Ondo's AAPLon through Jupiter market makers: about 29.247 tokens. Don't buy the xStocks version on Orca; that gives $277 less. I only compared official contracts and left out 17 lookalikes.")}
           </div>
-          <pre>{(shown.length ? shown : logs.slice(0, 3)).join("\n")}</pre>
+          <small className="source">{tx("示例对话；数字来自 12 月 11 日的一次真实调用", "Example exchange; numbers from a real call on Dec 11")}</small>
         </div>
       </section>
-      <section className="home-section">
-        <h2>{tx("一次调用怎么走", "How one call works")}</h2>
-        <div className="four-grid steps">
-          {[
-            [tx("发请求", "Send the request"), tx("告诉我们股票和金额", "Tell us the stock and amount")],
-            [tx("收到付款要求", "Get a payment request"), tx("返回 402，写明要付 0.01 USDC", "A 402 response asks for 0.01 USDC")],
-            [tx("付款重发", "Pay and retry"), tx("Agent 用自己的钱包在 Solana 上付款", "The agent pays on Solana from its own wallet")],
-            [tx("拿到结果", "Get the result"), tx("最划算的发行方和各家排名", "Best issuer and the full ranking")],
-          ].map(([a, b], i) => (
-            <div className={"card " + (step === i + 1 ? "step-active" : "")} key={i}>
-              <small>{tx(`第 ${i + 1} 步`, `Step ${i + 1}`)}</small>
-              <h3>{a}</h3>
-              <p>{b}</p>
-            </div>
+
+      <section id="try" className="card ag-try">
+        <div className="ag-try-head">
+          <div>
+            <h2>{tx("在线调用一次", "Call it now")}</h2>
+            <p className="source">{tx("这里运行的就是 MCP 工具背后的同一个函数，直接问 Jupiter 实时报价。", "This runs the same function the MCP tool runs, asking Jupiter live.")}</p>
+          </div>
+          <div className="actions try-controls">
+            <StockPicker value={symbol} onChange={(s) => (setSymbol(s), setRes(null))} compact />
+            <AmountPicker value={amount} onChange={(a) => (setAmount(a), setRes(null))} />
+            <button className="primary" onClick={run} disabled={busy}>{busy ? tx("正在询价…", "Asking…") : <><code className="ag-fn">compare_stock_quote</code></>}</button>
+          </div>
+        </div>
+        {res && (
+          <div className="ag-summary">
+            {res.best && (
+              <p style={issuerVar(res.best.issuer)}><IssuerMark issuer={res.best.issuer} size={26} />
+                <span>{tx(`买 ${res.best.token}（${res.best.issuer}），走 ${res.best.venue}，到手 ${tokens(res.best.tokens)} 枚`, `Buy ${res.best.token} (${res.best.issuer}) via ${res.best.venue}: ${tokens(res.best.tokens)} tokens`)}</span></p>
+            )}
+            {res.avoid && (
+              <p className="avoid"><IssuerMark issuer={res.avoid.issuer} size={26} />
+                <span>{tx(`别在 ${res.avoid.venue} 买 ${res.avoid.issuer} 版：少拿 ${cash(res.avoid.gives_less_usd, 2)}`, `Avoid ${res.avoid.issuer} via ${res.avoid.venue}: ${cash(res.avoid.gives_less_usd, 2)} less`)}</span></p>
+            )}
+          </div>
+        )}
+        {err ? <pre className="ag-json"><span className="avoid">{err}</span></pre> : res ? <JsonView value={res} /> : busy ? <div className="ag-wait"><i /><i /><i /></div> : null}
+      </section>
+
+      <section id="connect" className="ag-connect">
+        <h2>{tx("四种接法", "Four ways in")}</h2>
+        <div className="ag-tabs" role="tablist">
+          {([["mcp", "MCP"], ["ts", "TypeScript"], ["http", tx("HTTP · 每小时", "HTTP · hourly")], ["cli", tx("命令行", "CLI")]] as const).map(([k, l]) => (
+            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>
           ))}
         </div>
-      </section>
-      <section id="try" className="card try">
-        <h2>{tx("在线试一次", "Try it")}</h2>
-        <div className="actions try-controls">
-          <StockPicker value={symbol} onChange={setSymbol} compact />
-          <AmountPicker value={amount} onChange={setAmount} />
-          <button className="primary" onClick={send} disabled={run?.status === "loading"}>
-            {tx("发送请求（模拟付款）", "Send request (simulated payment)")}
-          </button>
+        <div className="card ag-code">
+          <p>{snippets[tab].title}</p>
+          <pre>{snippets[tab].body}</pre>
         </div>
-        <pre aria-live="polite">{sent ? shown.join("\n") : tx("还没发送请求", "No request sent yet")}</pre>
-      </section>
-      <section id="api" className="home-section">
-        <h2>{tx("接口设计", "API design")}</h2>
-        <div className="two-grid">
-          <div>
-            <div className="card">
-              {[
-                ["quote", tx("比较各家发行方，返回最划算的一家和完整排名", "Compare issuers; returns the best one and the full ranking")],
-                ["spreads", tx("差价榜，每小时更新", "Biggest gaps, refreshed hourly")],
-                ["market", tx("全市场看板的全部数据", "All market dashboard data")],
-              ].map(([e, d]) => (
-                <div className="api-row" key={e}>
-                  <code>GET /v1/{e}</code>
-                  <span>{d}</span>
-                  <span>0.01 USDC</span>
-                </div>
-              ))}
-            </div>
-            <p className="source">{tx("参数：symbol（股票代码）、amount（USDC 金额）、side（buy 或 sell）。以上为设计稿，域名为示例。", "Parameters: symbol, amount (USDC), side (buy or sell). This is a design; the domain is an example.")}</p>
-          </div>
-          <div className="card code-card">
-            <div className="tabs" role="tablist">
-              {["curl", "TypeScript", "JSON"].map((x) => (
-                <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "selected" : ""} onClick={() => setTab(x)}>
-                  {x === "JSON" ? tx("返回示例", "Sample response") : x}
-                </button>
-              ))}
-            </div>
-            <pre>{code}</pre>
-          </div>
+        <div className="ag-tools">
+          <div className="card"><code>compare_stock_quote</code><p>{tx("输入股票代码和 USDC 金额。返回 best（该买的正版、场所、到手枚数、和正股差多少、买完马上卖回亏多少）、avoid（别碰哪个、少拿多少美元）和全部实时报价。冒名代币从不出现。", "Takes a ticker and a USDC amount. Returns best (token, venue, tokens, gap to the stock, sell-back loss), avoid (what not to buy and how many dollars less) and every live quote. Lookalikes never appear.")}</p></div>
+          <div className="card"><code>list_stocks</code><p>{tx("覆盖的美股和每个正版代币：发行机构、合约地址、在哪些 Solana 池子有流动性。", "The stocks covered and each official token: issuer, mint, and the Solana venues where it has pools.")}</p></div>
         </div>
+        <p className="source">{tx("报价来自 Jupiter；代币清单和 Solana 池子来自 CoinGecko 链上数据，每小时更新。返回的是报价，不是成交结果，也不是投资建议。", "Quotes from Jupiter; token list and Solana pools from CoinGecko onchain data, hourly. Results are quotes, not fills, and not financial advice.")}</p>
       </section>
-      <span hidden>{en}</span>
     </main>
   );
 }

@@ -47,6 +47,18 @@ No wallet is connected, nothing is signed and no funds move. A simulated buy rec
 
 Failure states can be shown on purpose: add `&sim=timeout` (one issuer never answers) or `&sim=down` (nothing answers) to a trade link.
 
+## For AI agents
+
+Agents get the same comparison as the site, free and without a key.
+
+- **MCP server** (stdio): `npx tsx mcp/server.ts`. Tools: `compare_stock_quote {symbol, amount_usdc}` and `list_stocks`.
+  Claude Code: `claude mcp add worthwhere -- npx tsx $PWD/mcp/server.ts`. Claude Desktop / Cursor: add a stdio server with command `npx` and args `["tsx", "/path/to/worthwhere/mcp/server.ts"]`.
+- **TypeScript**: `compare("AAPL", 10000)` from `packages/agent/compare.ts` returns `best`, `avoid` (with `gives_less_usd`), every live quote and the official mints.
+- **CLI**: `npx tsx scripts/compare.ts AAPL 10000`.
+- **Static JSON, hourly**: `https://arucald.github.io/worthwhere/data/quotes.json` gives best and avoid for each stock at $1K / $10K / $50K.
+
+Live answers come from Jupiter; the token list and Solana pools come from CoinGecko onchain data in the hourly snapshot.
+
 ## Run locally
 
 Requires Node.js 20+ and pnpm 9.

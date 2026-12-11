@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { quoteBuy, DECIMALS, RESTRICTED, LIMITS, classify, type Quote } from "../packages/quotes/src/index";
+import { quoteBuy, DECIMALS, RESTRICTED, LIMITS, classify, rankQuotes, type Quote } from "../packages/quotes/src/index";
 
 import { refreshMintUnits } from "../packages/quotes/src/mint-refresh";
 
@@ -336,6 +336,29 @@ async function main() {
   };
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, JSON.stringify(data));
+  // A small hourly answer file for agents: per stock and amount, the official token that gives the most and the one to avoid.
+  const agent = {
+    as_of: quotesAsOf,
+    note: "Hourly Jupiter quotes for official Solana tokens only. For a live answer use the MCP tool or packages/agent/compare.ts.",
+    stocks: stocks.map((s: any) => ({
+      symbol: s.tic,
+      name: s.en,
+      stock_price_usd: s.stock?.px ?? null,
+      amounts: BUCKETS.map((usd, bi) => {
+        const qs: Quote[] = s.versions.filter((v: any) => v.buy[bi] && !RESTRICTED.has(v.iss)).map((v: any) => ({
+          issuer: v.iss, mint: v.mint, price: v.buy[bi], shares: usd / v.buy[bi], amount: usd, roundTripPct: v.rt[bi],
+          reference: s.stock?.px ?? s.ref, evidence: "hourly", method: "", asOf: quotesAsOf }));
+        const r = rankQuotes(qs);
+        const sym = (iss: string) => s.versions.find((v: any) => v.iss === iss)?.sym;
+        return {
+          amount_usdc: usd,
+          best: r.best ? { issuer: r.best.issuer, token: sym(r.best.issuer), mint: r.best.mint, tokens: +r.best.shares.toFixed(4) } : null,
+          avoid: r.worst && !r.close ? { issuer: r.worst.issuer, token: sym(r.worst.issuer), gives_less_usd: +(r.costUsd ?? 0).toFixed(2) } : null,
+        };
+      }),
+    })),
+  };
+  writeFileSync(join(dirname(OUT), "quotes.json"), JSON.stringify(agent, null, 1));
   const missing = stocks.flatMap((s) => s.versions.filter((v: any) => v.buy.every((b: any) => b === null)).map((v: any) => `${s.tic}/${v.iss}`));
   console.log(`market.json written: ${rwas.length} stocks/ETFs with tokens, ${stocks.length} stocks, ${tokenRows.length} tokens for issuers.${missing.length ? " No Jupiter quotes for " + missing.join(", ") : ""}`);
 }

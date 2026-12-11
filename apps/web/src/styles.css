@@ -2421,3 +2421,54 @@ button.primary.big { min-height: 56px; font-size: 17px; font-weight: 600; align-
   .site > header nav a svg { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .sim-chip i { animation: none; } }
+
+/* ---------- AI agent page ---------- */
+.ag { overflow-x: clip; }
+.ag-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 56px; align-items: center; padding: 24px 0 64px; }
+.ag-hero h1 { font-size: clamp(38px, 6vw, 60px); line-height: 1.12; letter-spacing: -0.02em; margin: 0; }
+.ag-lead { color: var(--text-2); font-size: 17px; line-height: 1.75; max-width: 34em; margin: 22px 0 28px; }
+.ag-spec { display: flex; flex-wrap: wrap; gap: 14px 36px; margin: 36px 0 0; }
+.ag-spec div { min-width: 0; }
+.ag-spec dt { font-size: 22px; font-weight: 700; }
+.ag-spec dd { margin: 6px 0 0; color: var(--faint); font-size: 13px; }
+.ag-chat { padding: 22px; display: flex; flex-direction: column; gap: 12px; position: relative; }
+.ag-chat::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: var(--spectrum); opacity: .55;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+.ag-msg { padding: 12px 15px; border-radius: 14px; line-height: 1.65; font-size: 15px; max-width: 92%; }
+.ag-msg.user { align-self: flex-end; background: var(--line); color: var(--text); border-bottom-right-radius: 4px; }
+.ag-msg.bot { align-self: flex-start; background: var(--surface-sunk); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.ag-tool { font-size: 12px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ag-tool code, .ag-fn, .ag-tools code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #3ddc97; font-size: 12.5px; }
+.ag-fn { color: inherit; font-size: 14px; }
+.ag-try { padding: 26px; margin-bottom: 64px; }
+.ag-try h2, .ag-connect h2 { margin: 0 0 6px; font-size: 26px; }
+.ag-try-head { display: flex; flex-wrap: wrap; gap: 18px; justify-content: space-between; align-items: flex-end; }
+.ag-try-head .try-controls { flex-wrap: wrap; gap: 10px; }
+.ag-summary { margin: 22px 0 6px; display: grid; gap: 10px; }
+.ag-summary p { display: flex; gap: 12px; align-items: center; margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--c, #3ddc97) 10%, transparent); font-size: 15px; }
+.ag-summary p.avoid { background: color-mix(in srgb, #ff5c6c 9%, transparent); }
+.ag-json { margin: 14px 0 0; padding: 18px; border-radius: 12px; background: var(--surface-sunk); border: 1px solid var(--line);
+  font-size: 12px; line-height: 1.7; max-height: 420px; overflow: auto; white-space: pre; color: var(--muted); }
+.ag-json .best { color: #3ddc97; }
+.ag-json .avoid { color: #ff7b88; }
+.ag-wait { display: flex; gap: 8px; padding: 30px 4px 6px; }
+.ag-wait i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); animation: ag-dot 1s infinite ease-in-out; }
+.ag-wait i:nth-child(2) { animation-delay: .15s; } .ag-wait i:nth-child(3) { animation-delay: .3s; }
+@keyframes ag-dot { 50% { opacity: .25; transform: translateY(-3px); } }
+.ag-connect { padding-bottom: 40px; }
+.ag-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 14px; }
+.ag-tabs button { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 14px; }
+.ag-tabs button.on { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+.ag-code { padding: 20px; }
+.ag-code p { margin: 0 0 12px; color: var(--text-2); }
+.ag-code pre { margin: 0; padding: 16px; border-radius: 10px; background: var(--surface-sunk); font-size: 12.5px; line-height: 1.75; overflow-x: auto; white-space: pre; }
+.ag-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 14px 0 18px; }
+.ag-tools .card { padding: 18px 20px; }
+.ag-tools p { margin: 10px 0 0; color: var(--text-2); line-height: 1.7; font-size: 14px; }
+@media (max-width: 860px) {
+  .ag-hero { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-bottom: 44px; }
+  .ag-tools { grid-template-columns: minmax(0, 1fr); }
+  .ag-try { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .ag-wait i { animation: none; } }
