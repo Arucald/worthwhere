@@ -56,18 +56,14 @@ export default function Portfolio() {
               "Every buy is booked at the real quote of that moment; value is what selling everything right now would return.",
             )}
           </p>
-          <p className="sim-line">
-            <span className="badge demo">{tx("模拟交易", "Simulated")}</span>
-            {tx("为了参赛只做模拟，不连钱包、不动用资金。正式版接上 Solana 钱包，按同样的推荐在 Jupiter 成交。", "Simulated for the contest: no wallet, no funds. With a Solana wallet, the same picks would fill on Jupiter.")}
-          </p>
         </div>
 
       </section>
 
       {holdings.length === 0 ? (
         <section className="card portfolio-empty">
-          <h2>{tx("还没有模拟持仓", "No simulated holdings yet")}</h2>
-          <p>{tx("去比一笔价，按推荐模拟买入，它就会出现在这里。", "Compare a trade and make a simulated buy; it shows up here.")}</p>
+          <h2>{tx("这里还空着。", "Nothing here yet.")}</h2>
+          <p>{tx("完成第一笔比价，它就会出现在这里。", "Make your first comparison, and it shows up here.")}</p>
           <button className="primary" onClick={() => go("/trade")}>{tx("去比价", "Compare now")}</button>
         </section>
       ) : (
@@ -76,7 +72,7 @@ export default function Portfolio() {
             <p><span>{tx("投入", "Put in")}</span><b className="num">{cash(cost, 2)}</b></p>
             <p><span>{tx("现在值", "Worth now")}</span><b className="num">{allIn ? cash(worth, 2) : loading ? "…" : "—"}</b></p>
             <p><span>{tx("盈亏", "Gain / loss")}</span><b className={"num " + (allIn ? (pnl >= 0 ? "up" : "down") : "")}>{allIn ? `${pnl >= 0 ? "+" : "−"}${cash(Math.abs(pnl), 2)}` : loading ? "…" : "—"}</b></p>
-            <p className="edge"><span>{tx("靠比价一共多拿到", "Extra from comparing, all buys")}</span><b className="num">{usd(edge)}</b></p>
+            <p className="edge"><span>{tx("因为比价，多拿到", "Gained by comparing")}</span><b className="num">{usd(edge)}</b></p>
           </section>
           <section className="card portfolio-list">
             <div className="section-heading">

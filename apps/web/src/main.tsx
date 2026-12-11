@@ -99,7 +99,7 @@ function App() {
           </Suspense>
           <footer>
             <span>{tx("哪里值得买 Worthwhere", "Worthwhere")}</span>
-            <span>{tx("报价来自 Jupiter，美股价格来自 trade.xyz 与 Yahoo，市场数据来自 CoinGecko。为了参赛只做模拟交易，不动用任何资金。", "Quotes from Jupiter, stock prices from trade.xyz and Yahoo, market data from CoinGecko. Simulated for the contest; no funds move.")}</span>
+            <span>{tx("报价来自 Jupiter，美股价格来自 trade.xyz 与 Yahoo，市场数据来自 CoinGecko。当前为模拟交易。", "Quotes from Jupiter, stock prices from trade.xyz and Yahoo, market data from CoinGecko. Trades are simulated.")}</span>
           </footer>
         </div>
         {wallet && (

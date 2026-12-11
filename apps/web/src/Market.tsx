@@ -39,7 +39,7 @@ export default function Market({ route }: { route: Route }) {
       <header className="board-top">
         <div>
           <h1>{tx("Solana 美股代币", "US stock tokens on Solana")}</h1>
-          <p>{tx(`我们跟踪的 ${m.stocks.length} 只美股在 Solana 上的全部正版代币：在哪些池子成交、价格和正股差多少、过去一天怎么走。`, `Every official Solana token of the ${m.stocks.length} stocks we track: which pools trade it, how far it sits from the real stock, and the last day's move.`)}</p>
+          <p>{tx(`${m.stocks.length} 只美股在 Solana 上的每一个正版代币，尽在一张图。`, `Every official Solana token for ${m.stocks.length} US stocks. On one board.`)}</p>
         </div>
         <small className={"source" + (m.mode === "live" ? "" : " warn")}>
           {m.mode === "live" ? tx(`CoinGecko 链上数据，${sp(ago(m.asOf, en, now))}更新`, `CoinGecko onchain data, updated ${ago(m.asOf, en, now)}`) : tx(`实时数据没接上，下面是 ${sp(stamp(m.asOf, en))}的旧数据`, `Live data isn't connected; old data from ${stamp(m.asOf, en)}`)}
@@ -113,8 +113,8 @@ function Heatmap({ rows, metric, onMetric }: { rows: Row[]; metric: "chg" | "pre
       </div>
       <p className="heat-legend source">
         {metric === "chg"
-          ? tx("方块大小是过去 24 小时在 Solana 池子里的成交额，颜色是 24 小时涨跌：绿涨红跌。点一块去比价。", "Size is 24h Solana pool volume; colour is the 24h change, green up, red down. Click a tile to compare.")
-          : tx("方块大小是过去 24 小时在 Solana 池子里的成交额，颜色是代币比正股贵多少：红色表示买贵了，绿色表示比正股便宜。点一块去比价。", "Size is 24h Solana pool volume; colour is how far the token sits from the stock: red is pricier than the stock, green is cheaper. Click a tile to compare.")}
+          ? tx("面积代表 24 小时成交额，颜色代表涨跌。点任意一块，开始比价。", "Size is 24h Solana pool volume; colour is the 24h change, green up, red down. Click a tile to compare.")
+          : tx("面积代表 24 小时成交额，颜色代表比正股贵多少：红色偏贵，绿色更便宜。点任意一块，开始比价。", "Size is 24h Solana pool volume; colour is how far the token sits from the stock: red is pricier than the stock, green is cheaper. Click a tile to compare.")}
       </p>
     </section>
   );

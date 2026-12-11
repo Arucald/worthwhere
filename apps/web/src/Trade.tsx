@@ -301,7 +301,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               <span className="receipt-check" aria-hidden="true"><Check size={30} /></span>
               <h2>{tx(`已模拟买入 ${tokens(receipt.tokens)} 枚 ${findStock(m, receipt.symbol).versions.find((x) => x.iss === receipt.issuer)?.sym ?? receipt.symbol}`, `Simulated buy: ${tokens(receipt.tokens)} ${findStock(m, receipt.symbol).versions.find((x) => x.iss === receipt.issuer)?.sym ?? receipt.symbol}`)}</h2>
               {won && <p className="receipt-win">{tx("比最差的选择多拿", "More than the worst choice")} <b className="num">+{usd(won.edge)}</b><small>{tx(`最差的选择是${won.worst}`, `The worst choice: ${won.worst}`)}</small></p>}
-              <p>{tx(`记作花了 ${cash(receipt.amount)}，已经放进你的模拟持仓，之后按实时报价算现在值多少。比赛版只做模拟，没有花真钱，也没有上链。`, `Recorded as ${cash(receipt.amount)} and added to your simulated portfolio, valued at live quotes from now on. This contest build only simulates: no real money, nothing onchain.`)}</p>
+              <p>{tx(`花费 ${cash(receipt.amount)}，已加入你的持仓，此后按实时报价估值。`, `${cash(receipt.amount)} spent. Now in your portfolio, valued at live quotes.`)}</p>
               <div className="actions">
                 <button className="primary" onClick={() => go("/portfolio")}>{tx("看我的持仓", "See my portfolio")}</button>
                 <button onClick={() => (setReceipt(null), setStarted(false), setText(""), setQuery({ amount: undefined }))}>{tx("再比一笔", "Compare another")}</button>
@@ -312,8 +312,8 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
             <Idle symbol={symbol} typed={typed} onStart={start} />
           ) : run?.status === "failed" ? (
             <>
-              <h2 className="result-wait">{run.cause ? failText(run.cause, tx) : tx("这次一家都没回话", "No issuer answered this time")}</h2>
-              <p>{tx("你的金额和股票都还在，可以直接再问一次。", "Your stock and amount are kept; ask again.")}</p>
+              <h2 className="result-wait">{run.cause ? failText(run.cause, tx) : tx("这一次，没有收到报价。", "No quotes came back this time.")}</h2>
+              <p>{tx("股票和金额都已保留，再试一次就好。", "Your stock and amount are saved. Try again.")}</p>
               <button className="primary" onClick={manual}>{tx("重新询价", "Ask again")}</button>
             </>
           ) : cooking || !run ? (
@@ -342,14 +342,14 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                       <small>{tx(`最差的选择是在 ${cellVenue(worstCell, tx)} 买 ${worstCell.issuer} 版，只到手 ${tokens(worstCell.tokens!)} 枚`, `The worst choice: ${worstCell.issuer} via ${cellVenue(worstCell, tx)}, only ${tokens(worstCell.tokens!)} tokens`)}</small>
                     </div>
                   ) : okCells.length > 1 ? (
-                    <div className="win calm"><span className="win-label">{tx("这次每个报价都差不多，选哪个都不亏", "Every quote is close this time; none is a bad pick")}</span></div>
+                    <div className="win calm"><span className="win-label">{tx("这一次，每家都差不多。选哪家都不吃亏。", "Every quote is close this time. No wrong pick.")}</span></div>
                   ) : null}
                   <p className="result-main">
                     {chosen === best
                       ? tx(`预计到手 ${tokens(bestTokens)} 枚，走 ${bestCell ? cellVenue(bestCell, tx) : "Jupiter"} 成交`, `Expect ${tokens(bestTokens)} tokens via ${bestCell ? cellVenue(bestCell, tx) : "Jupiter"}`)
                       : tx(`预计到手 ${tokens(bestTokens)} 枚，比 ${best?.issuer} 少拿 ${usd(vsBest)}`, `Expect ${tokens(bestTokens)} tokens, ${usd(vsBest)} less than ${best?.issuer}`)}
                   </p>
-                  {okCells.length > 1 && <p className="saved">{tx(`替你问了 ${okCells.length} 个报价、核对了 ${Object.keys(syms).length} 个官方合约，你只点了一次。`, `${okCells.length} quotes asked and ${Object.keys(syms).length} official contracts checked, in one click.`)}</p>}
+                  {okCells.length > 1 && <p className="saved">{tx(`${okCells.length} 个报价，${Object.keys(syms).length} 个官方合约。你只点了一次。`, `${okCells.length} quotes. ${Object.keys(syms).length} official contracts. One click.`)}</p>}
                   {okCells.length > 1 && <QuoteGrid cells={cells} syms={syms} phase="done" best={bestCell?.key} worst={worstCell?.key} />}
                   {ranked && <Reasons symbol={symbol} res={ranked} chosen={chosen} router={chosenRouter} />}
                 </>
@@ -371,7 +371,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                 )}
                 <p className="source">
                   {quotedAgo !== null && <>{tx(`报价 ${quotedAgo} 秒前，30 秒一过会自动刷新`, `Quoted ${quotedAgo}s ago; refreshes by itself after 30 seconds`)}<br /></>}
-                  {tx("比赛版只做模拟，不连钱包、不花钱；正式版接上钱包，在这里签一次名就按这个推荐成交。", "The contest build only simulates; with a wallet connected, one signature here fills this same pick.")}
+                  {tx("滑动，签名，按这个推荐成交。", "Slide, sign, and this pick is yours.")}
                 </p>
               </div>
             </>
@@ -655,7 +655,7 @@ function Sell({ symbol }: { symbol: string }) {
             <>
               <span className="receipt-check" aria-hidden="true"><Check size={30} /></span>
               <h2>{tx(`已模拟卖出 ${tokens(receipt.tokens)} 枚 ${symbol}（${receipt.issuer}）`, `Simulated sell: ${tokens(receipt.tokens)} ${symbol} tokens from ${receipt.issuer}`)}</h2>
-              <p>{tx(`收回 ${cash(receipt.usd, 2)} USDC，持仓已扣除。没有动用任何资金，也没有链上交易。`, `Received ${cash(receipt.usd, 2)} USDC; the holding has been reduced. No funds moved and nothing was sent onchain.`)}</p>
+              <p>{tx(`收回 ${cash(receipt.usd, 2)} USDC，持仓已更新。`, `${cash(receipt.usd, 2)} USDC received. Portfolio updated.`)}</p>
               <div className="actions">
                 <button onClick={() => (setQuery({ side: undefined }), dispatchEvent(new Event("ww:route")))}>{tx("回去买入", "Back to buy")}</button>
               </div>
@@ -739,7 +739,7 @@ function VsJupiter({ symbol, chosen, res }: { symbol: string; chosen: Ranked; re
   const issuerOf = (mint: string) => s.versions.find((v) => v.mint === mint)?.iss ?? "";
   return (
     <section className="card vs-jup">
-      <h2>{tx("为什么不直接去 Jupiter 买", "Why not just buy on Jupiter")}</h2>
+      <h2>{tx("为什么不直接用 Jupiter？", "Why not just use Jupiter?")}</h2>
       <div className="vs-cols">
         <div className="vs-col">
           <p className="vs-label">{tx(`在 Jupiter 搜「${s.tic}」`, `Search "${s.tic}" on Jupiter`)}</p>
@@ -755,20 +755,20 @@ function VsJupiter({ symbol, chosen, res }: { symbol: string; chosen: Ranked; re
               <p>{tx(`搜出 ${look.items.length} 个同名代币，只有 ${real} 个是正版，其余 ${look.items.length - real} 个与${name}无关。Jupiter 只负责把 USDC 换成你点中的那一个，点哪个、哪家给得多，要你自己判断。`, `${look.items.length} tokens come up under that name; only ${real} are real and the other ${look.items.length - real} have nothing to do with ${name}. Jupiter swaps into whichever one you click; which one, and who gives the most, is up to you.`)}</p>
             </>
           ) : (
-            <p>{tx(`同一个代码下混着冒名的代币，正版的几家价格还不一样。Jupiter 只负责把 USDC 换成你点中的那一个。`, `Lookalikes share the ticker and the real versions price differently. Jupiter swaps into whichever one you click.`)}</p>
+            <p>{tx(`同一个代码下，混着冒名的代币；正版之间，价格也不一样。Jupiter 只负责换成你点中的那一个。`, `Lookalikes share the ticker and the real versions price differently. Jupiter swaps into whichever one you click.`)}</p>
           )}
         </div>
         <div className="vs-col here" style={issuerVar(chosen.issuer)}>
           <p className="vs-label">{tx("在这里", "Here")}</p>
-          <p className="vs-pick"><IssuerMark issuer={chosen.issuer} size={28} />{tx(`直接给你 ${chosen.issuer}`, `We hand you ${chosen.issuer}`)}</p>
+          <p className="vs-pick"><IssuerMark issuer={chosen.issuer} size={28} />{tx(`直接告诉你：${chosen.issuer}`, `We hand you ${chosen.issuer}`)}</p>
           <ul className="vs-list">
-            <li>{tx(`只比 ${s.versions.length} 个正版合约，冒名的不出现`, `Only the ${s.versions.length} official contracts; lookalikes never show`)}</li>
-            <li>{worst && edge >= 0.01 ? tx(`比 ${worst.issuer} 多拿 ${usd(edge)}`, `${usd(edge)} more than ${worst.issuer}`) : tx(`同时问了每一家，挑到手最多的`, `Every issuer asked at once; the most tokens wins`)}</li>
-            <li>{tx(`报价对过${name}的真实股价，也算好了卖回去要亏多少`, `Checked against ${name}'s real share price, with the sell-back cost worked out`)}</li>
+            <li>{tx(`只比 ${s.versions.length} 个正版合约，冒名的不会出现`, `Only the ${s.versions.length} official contracts; lookalikes never show`)}</li>
+            <li>{worst && edge >= 0.01 ? tx(`比 ${worst.issuer} 多拿 ${usd(edge)}`, `${usd(edge)} more than ${worst.issuer}`) : tx(`每一家同时询价，到手最多的胜出`, `Every issuer asked at once; the most tokens wins`)}</li>
+            <li>{tx(`与${name}的真实股价对照过，卖回成本也已算好`, `Checked against ${name}'s real share price, with the sell-back cost worked out`)}</li>
           </ul>
         </div>
       </div>
-      <p className="source">{tx("成交仍然走 Jupiter：我们决定买哪一个，Jupiter 负责把单子成交，就像券商背后接着交易所。", "Orders still fill through Jupiter: we decide which token to buy, Jupiter executes, like a broker routing to an exchange.")}</p>
+      <p className="source">{tx("成交依然在 Jupiter。我们负责选对，Jupiter 负责成交。", "Orders still fill on Jupiter. We pick. Jupiter executes.")}</p>
     </section>
   );
 }
@@ -782,8 +782,8 @@ function Idle({ symbol, typed, onStart }: { symbol: string; typed: number | null
   return (
     <div className="idle">
       <p className="lead">{tx(`买${en ? " " : ""}${en ? s.en : s.cn}`, `Buying ${s.en}`)}</p>
-      <h2>{typed === null ? tx("填一个金额，我们替你问遍每一家", "Enter an amount and we'll ask everyone") : tx(`准备好了：用 ${cash(typed)} 买`, `Ready: ${cash(typed)} into ${s.tic}`)}</h2>
-      <p>{tx(`会同时问 ${open.length} 个正版版本、${pools} 个 Solana 池子和 Jupiter 的做市商，挑出到手最多的那一个。`, `We'll ask ${open.length} official versions, ${pools} Solana pools and Jupiter's market makers at once, and pick the one that gives you the most.`)}</p>
+      <h2>{typed === null ? tx("填上金额，剩下的交给我们。", "Enter an amount. We'll do the rest.") : tx(`准备好了：用 ${cash(typed)} 买`, `Ready: ${cash(typed)} into ${s.tic}`)}</h2>
+      <p>{tx(`${open.length} 个正版，${pools} 个池子，同时询价。只为找出到手最多的那一个。`, `${open.length} official versions. ${pools} pools. All asked at once, to find the one that gives you the most.`)}</p>
       <ul className="idle-list">
         {open.map((v) => (
           <li key={v.mint} style={issuerVar(v.iss)}>
@@ -803,8 +803,8 @@ function StockPicker() {
   const tx = useTx(), en = useContext(Lang), m = useMarket();
   return (
     <section className="picker">
-      <h1>{tx("想买哪只股票？", "Which stock?")}</h1>
-      <p>{tx("选一只，再填金额。我们会替你问遍它在 Solana 上的每个正版和每个池子。", "Pick one, then an amount. We'll ask every official version and every Solana pool for you.")}</p>
+      <h1>{tx("想买哪一只？", "Which stock?")}</h1>
+      <p>{tx("选好股票，填上金额。哪里值得买，交给我们。", "Pick a stock, enter an amount. We'll find where it's worth buying.")}</p>
       <div className="picker-grid">
         {m.stocks.map((s) => {
           const v = [...s.versions].filter((x) => x.px && x.px > 0).sort((a, b) => Number(!!b.spark) - Number(!!a.spark) || (b.vol24 ?? 0) - (a.vol24 ?? 0))[0];

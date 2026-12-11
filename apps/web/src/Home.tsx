@@ -62,8 +62,8 @@ export default function Home() {
           </h1>
           <p className="intro">
             {tx(
-              "苹果、英伟达、标普 500 都有了链上版本：用 USDC 就能买，几十美元起，美股休市也照样成交。同一只股票有好几家机构在发，又分散在好几个交易池里，还混着冒名的代币。我们只列正版，替你问遍每一家、每个池子。",
-              "Apple, Nvidia and the S&P 500 now trade onchain: buy with USDC, from a few dollars, even when Wall Street is closed. Several firms issue each stock, each trades in several pools, and lookalikes borrow the names; we list only the real ones and ask every issuer and every pool for you.",
+              "苹果、英伟达、标普 500，如今都能在链上买到。只是同一只股票，有好几家在发，散在好几个池子里，还混着冒名的代币。哪里值得买，交给我们。",
+              "Apple, Nvidia, the S&P 500. All onchain now. But every stock comes from several issuers, trades across several pools and hides among lookalikes. Where it's worth buying, leave to us.",
             )}
           </p>
           <div className="example card">
@@ -148,16 +148,16 @@ export default function Home() {
       <Board />
 
       <section className="home-trust">
-        <p><Wallet size={20} aria-hidden="true" />{tx("不连你的钱包，不碰你的钱", "We never touch your wallet or money")}</p>
-        <p><ArrowLeftRight size={20} aria-hidden="true" />{tx("报价都来自 Jupiter，现问现报", "Every quote comes from Jupiter, asked live")}</p>
-        <p><ShieldCheck size={20} aria-hidden="true" />{tx("为了参赛只做模拟交易，下单不花真钱", "Simulated for the contest: no real money")}</p>
+        <p><Wallet size={20} aria-hidden="true" />{tx("你的钱包，始终只属于你。", "Your wallet stays yours.")}</p>
+        <p><ArrowLeftRight size={20} aria-hidden="true" />{tx("每一个报价，都来自 Jupiter 实时询价。", "Every quote, live from Jupiter.")}</p>
+        <p><ShieldCheck size={20} aria-hidden="true" />{tx("只认正版。冒名代币，一律排除。", "Official tokens only. Lookalikes never make it in.")}</p>
       </section>
 
       <section className="card agent-banner split">
         <div>
-          <h2>{tx("下一位买家，可能是 AI", "The next buyer may be an AI")}</h2>
-          <p>{tx("这套比价也能给 AI Agent 用：问一句买什么、买多少，拿回该去哪家买。", "AI agents can use the same comparison: ask what and how much, get back where to buy.")}</p>
-          <button className="primary" onClick={() => go("/agent")}>{tx("看接口设计", "See the API design")}</button>
+          <h2>{tx("下一位买家，可能是 AI。", "The next buyer may be an AI.")}</h2>
+          <p>{tx("Worthwhere 现已支持 MCP。你的 Agent 只需问一句，就知道哪里值得买。", "Worthwhere now speaks MCP. Your agent asks once, and knows where it's worth buying.")}</p>
+          <button className="primary" onClick={() => go("/agent")}>{tx("了解 Agent 接入", "Connect an agent")}</button>
         </div>
         <AgentSample />
       </section>
@@ -171,7 +171,7 @@ function AgentSample() {
   if (!r.best || m.settled === false) return null;
   return (
     <pre className="code num">
-      {`GET /v1/quote?symbol=${CASE}&amount=50000\n`}
+      {`compare_stock_quote("${CASE}", 50000)\n`}
       <span className="ok">{`← best: ${r.best.issuer.toLowerCase()}, ${tokens(r.best.shares)} tokens\n`}</span>
       {r.worst && !r.close && <span className="bad">{`← avoid: ${r.worst.issuer.toLowerCase()}, −${usd(r.costUsd ?? 0)}`}</span>}
     </pre>
@@ -192,9 +192,9 @@ function Onchain() {
         {ok && sol ? tx(`已经有 ${sol.tokens} 个正版代币。`, `already have ${sol.tokens} official tokens.`) : tx("已经有了正版代币。", "already have official tokens.")}
       </h2>
       <ul className="band-facts">
-        <li>{tx("用 USDC 买，几十美元起", "Bought with USDC, from a few dollars")}</li>
-        <li>{tx("一周 7 天、一天 24 小时都能成交", "Trades 24 hours a day, 7 days a week")}</li>
-        <li>{tx("发行机构按 1 枚对 1 股托管真股票", "Issuers hold one real share per token")}</li>
+        <li>{tx("几十美元，就能起买。", "From a few dollars.")}</li>
+        <li>{tx("全天候交易，周末也不停。", "Trades around the clock. Weekends too.")}</li>
+        <li>{tx("每一枚，都有一股真实股票托管。", "Every token, backed by a real share.")}</li>
       </ul>
       </div>
       <div>
@@ -228,17 +228,17 @@ function Versions() {
   return (
     <section ref={seenRef} className={"home-section versions grow" + seen}>
       <div>
-        <h2>{tx("同一只股票，好几个版本", "One stock, several versions")}</h2>
+        <h2>{tx("同一只股票，不止一个版本。", "One stock. Several versions.")}</h2>
         <p>
           {tx(
-            `${name}在链上有 ${rows.length} 个正版，由 ${list} 分别发行，就像同一只股票挂在不同的券商。它们各自成交，价格也不一样：最贵的那家，比${vs}高 ${hi.toFixed(1)}%。`,
+            `${name}在链上有 ${rows.length} 个正版，分别由 ${list} 发行，就像同一只股票，挂在不同的券商。价格也各不相同。最贵的一家，比${vs}高出 ${hi.toFixed(1)}%。`,
             `${name} has ${rows.length} real onchain versions, issued by ${list}, like one stock held at different brokers. Each trades on its own, at its own price: the priciest is ${hi.toFixed(1)}% above ${vs}.`,
           )}
         </p>
         {look && look.fakes > 0 && (
           <p>
             {tx(
-              `还有不少代币冒用 ${s.tic} 的名字：在 Jupiter 搜「${s.tic}」，前 ${look.shown} 个结果里有 ${look.fakes} 个与${name}无关。这里只列正版。`,
+              `还有不少代币，冒用 ${s.tic} 的名字。在 Jupiter 搜「${s.tic}」，前 ${look.shown} 个结果里，${look.fakes} 个与${name}毫无关系。在这里，你只会看到正版。`,
               `Plenty of tokens borrow the ${s.tic} name: searching "${s.tic}" on Jupiter, ${look.fakes} of the top ${look.shown} results have nothing to do with ${name}. We list only the real ones.`,
             )}
           </p>
@@ -286,7 +286,7 @@ function FourThings() {
   if (m.settled === false) return null;
   return (
     <section ref={seenRef} className={"home-section grow" + seen}>
-      <h2>{tx("下单前，我们替你核对四件事", "Four checks before you buy")}</h2>
+      <h2>{tx("下单之前，四件事替你确认好。", "Four things, checked before you buy.")}</h2>
       <div className="four-grid">
         <article className="card thing">
           <ul className="mini-rows">
@@ -295,8 +295,8 @@ function FourThings() {
             ))}
             {look && look.fakes > 0 && <li className="dim"><span>{tx(`另有 ${look.fakes} 个同名`, `${look.fakes} namesakes`)}</span><span>{tx("不收录", "Not listed")}</span></li>}
           </ul>
-          <h3>{tx("认准正版", "Only the real ones")}</h3>
-          <p>{tx("只比发行方的官方合约，同名代币一概不收。", "Only issuers' official contracts; namesakes never make the list.")}</p>
+          <h3>{tx("只认正版", "Only the real ones")}</h3>
+          <p>{tx("只比较发行方的官方合约。同名代币，一律排除。", "Only issuers' official contracts. Namesakes never make the list.")}</p>
         </article>
         <article className="card thing">
           <ul className="mini-rows">
@@ -304,8 +304,8 @@ function FourThings() {
               <li key={r.issuer} className={r === at10.best ? "best" : ""} style={issuerVar(r.issuer)}><span><IssuerMark issuer={r.issuer} size={18} />{r.issuer}</span><b className="num">{tokens(r.shares)} {tx("枚", "tokens")}</b></li>
             ))}
           </ul>
-          <h3>{tx("去哪家买", "Where to buy")}</h3>
-          <p>{tx("同时问遍每一家，挑到手最多的那家。", "We ask every issuer at once and pick the one that gives you the most.")}</p>
+          <h3>{tx("哪家最值", "Who gives most")}</h3>
+          <p>{tx("每一家同时询价。到手最多的那家，胜出。", "Every issuer, asked at once. The most tokens wins.")}</p>
         </article>
         <article className="card thing">
           <ul className="size-bars">
@@ -334,7 +334,7 @@ function FourThings() {
             </dl>
           ) : null}
           <h3>{tx("贵不贵", "Is it pricey")}</h3>
-          <p>{tx("拿报价和正股价对一对，偏贵就提醒你。", "We check each quote against the stock price and flag the expensive ones.")}</p>
+          <p>{tx("每个报价都与正股价对照。偏贵了，会先告诉你。", "Every quote, held against the real share price. If it runs rich, you'll know first.")}</p>
         </article>
       </div>
     </section>
