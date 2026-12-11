@@ -146,6 +146,13 @@ export function IssuerMark({ issuer, size = 28 }: { issuer: string; size?: numbe
     </i>
   );
 }
+/** Token icons the issuers publish (served from /assets/logos). Only these mints have one; others fall back to the issuer mark. */
+const TOKEN_ICONS = new Set(["123mYEnRLM2LLYsJW3K6oyYh8uP1fngj732iG638ondo", "14Tqdo8V1FhzKsE3W2pFsZCzYPQxxupXRcqw9jv6ondo", "5u6KDiNJXxX4rGMfYT4BApZQC5CuDNrG6MHkwp1ondo", "6xHEyem9hmkGtVq6XGCiQUGpPsHBaoYuYdFNZa5ondo", "AAPLEDt8RpzPgXyhvFzkMBofvFSQw9gpeMCoUdPdLnB8", "AMZNw7cwU9L9c7ewZXxTws2PwQYxBGm2Rxg3FLDBJz9B", "BVdXGvmgi6A9oAiwWvBvP76fyTqcCNRJMM7zMN6ondo", "CRCL4kkDNmBCRjfrKJGqSnx7UsboEnjFpTTEvs5KmNmi", "CoiNzDC8qN2NiBy4ExBPHyVRFNq8J3Pvubq4HurSiVNq", "FRmH6iRkMr33DLG6zVLR7EM4LojBFAuq6NtFzG6ondo", "FSz4ouiqXpHuGPcpacZfTzbMjScoj5FfzHkiyu2ondo", "GooGLMvZtJZXHdNZy95RUrAMCCKxV6ghK3qE5ddBgVm5", "HooDYv5RewLRiMLnEVq3VJqdqxhuE6c5eYvqejMC3e9A", "HrYNm6jTQ71LoFphjVKBTdAE4uja7WsmLG8VxB8ondo", "KeGv7bsfR4MheC1CkmnAVceoApjrkvBhHYjWb67ondo", "METAaH6MMZZgy2CTEJq3QdNi7AFVTV3NxHFBfFgLEDd", "MSTRdWXMeZxdE8osAQy3fA4rvTY5rgummDSMEx6U7Nz", "NVDAVuiB7hwd3m5Wa1JuHNovPaPG6BH1QNztbKFxNjv", "QQQvDYxG7g11Rr4rnaJqDddmP9ocH74YhE3mDaG37R9", "SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi", "TSLAqBbv4CNCnzWFeB7LmydAyEiNMJtve7DYKLpdK4S", "Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg", "Xs7ZdzSHLU9ftNJsii5fCeJhoRWSC32SQGzGQtePxNu", "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ", "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN", "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB", "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ", "Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu", "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp", "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh", "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W", "XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX", "XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1", "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg", "bbahNA5vT9WJeYft8tALrH1LXWffjwqVoUbqYa1ondo", "fDxs5y12E7x7jBwCKBXGqt71uJmCWsAQ3Srkte6ondo", "gEGtLTPNQ7jcg25zTetkbmF7teoDLcrfTnQfmn2ondo", "k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo"]);
+/** A token version's own icon, as the issuer publishes it. Used only where a specific token version is shown. */
+export function TokenIcon({ mint, issuer, size = 28 }: { mint: string; issuer: string; size?: number }) {
+  if (!TOKEN_ICONS.has(mint)) return <IssuerMark issuer={issuer} size={size} />;
+  return <img className="token-icon" src={`${import.meta.env.BASE_URL}assets/logos/${mint}.webp`} width={size} height={size} alt="" loading="lazy" />;
+}
 export function StockMark({ tic, size = 32 }: { tic: string; size?: number }) {
   return (
     <i className="stock-mark num" aria-hidden="true" style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}>

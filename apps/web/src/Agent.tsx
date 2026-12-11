@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import { Lang, useTx, cash, tokens } from "./core";
 import { useMarket } from "./marketData";
 import { useQuotes } from "./live";
+import { StockPicker, AmountPicker } from "./pickers";
 
 export default function Agent() {
   const tx = useTx(), en = useContext(Lang), m = useMarket();
@@ -114,21 +115,9 @@ export default function Agent() {
       </section>
       <section id="try" className="card try">
         <h2>{tx("在线试一次", "Try it")}</h2>
-        <div className="actions">
-          <select aria-label={tx("股票", "Stock")} value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-            {m.stocks.map((s) => (
-              <option key={s.tic} value={s.tic}>
-                {s.tic}
-              </option>
-            ))}
-          </select>
-          <select aria-label={tx("金额", "Amount")} value={amount} onChange={(e) => setAmount(+e.target.value)}>
-            {[1000, 10000, 50000].map((n) => (
-              <option key={n} value={n}>
-                {cash(n)}
-              </option>
-            ))}
-          </select>
+        <div className="actions try-controls">
+          <StockPicker value={symbol} onChange={setSymbol} compact />
+          <AmountPicker value={amount} onChange={setAmount} />
           <button className="primary" onClick={send} disabled={run?.status === "loading"}>
             {tx("发送请求（模拟付款）", "Send request (simulated payment)")}
           </button>

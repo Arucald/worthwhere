@@ -2038,3 +2038,7 @@ button.small { min-height: 34px; padding: 4px 14px; font-size: 13px; border-colo
   .portfolio-sum.card p:nth-child(3) { border-left: 0; }
   .portfolio-sum.card p:nth-child(n+3) { border-top: 1px solid var(--line); }
 }
+.token-icon { display: inline-block; flex: none; border-radius: 50%; object-fit: cover; }
+.stock-pick.compact { padding: 8px 12px; min-width: 220px; }
+.try-controls { align-items: center; gap: 14px; flex-wrap: wrap; }
+.try-controls .primary { margin-left: auto; }

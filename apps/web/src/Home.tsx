@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { ArrowLeftRight, ShieldCheck, Wallet } from "lucide-react";
 import { rankQuotes, RESTRICTED } from "../../../packages/quotes/src/index";
-import { Lang, useTx, cash, usd, big, tokens, useNow, go, IssuerMark, StockMark } from "./core";
+import { Lang, useTx, cash, usd, big, tokens, useNow, go, IssuerMark, StockMark, TokenIcon } from "./core";
 import { useMarket, findStock, bucketQuotes, quoteTime, type MarketData } from "./marketData";
 import { useQuotes, MIN_AMOUNT, MAX_AMOUNT } from "./live";
 import { verdict, rowTag, reasonText, SourceLine } from "./verdicts";
@@ -245,7 +245,7 @@ function Versions() {
         <div className="version-cards">
           {rows.map((r, i) => (
             <div className={"card" + (devs[i] === hi && hi >= 1 ? " warn" : "")} key={r.issuer}>
-              <p><IssuerMark issuer={r.issuer} size={26} />{r.issuer}<small className="num">{sym(r.issuer)}</small></p>
+              <p><TokenIcon mint={r.mint} issuer={r.issuer} size={28} />{r.issuer}<small className="num">{sym(r.issuer)}</small></p>
               <b className="num">{cash(r.price, 2)}</b>
               <small>{devs[i] >= 0 ? tx(`比${vs}高 ${devs[i].toFixed(1)}%`, `${devs[i].toFixed(1)}% above ${vs}`) : tx(`比${vs}低 ${Math.abs(devs[i]).toFixed(1)}%`, `${Math.abs(devs[i]).toFixed(1)}% below ${vs}`)}</small>
             </div>
