@@ -1,10 +1,11 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ExternalLink, RotateCw } from "lucide-react";
 import { colors, LIMITS, RESTRICTED, unitScale, assertUnitsTradable, unitsTransition, type Ranked, type BuyQuote, type MintUnits } from "../../../packages/quotes/src/index";
-import { Lang, sp, useTx, cash, usd, tokens, pct, ago, stamp, useNow, go, setQuery, IssuerName, IssuerMark, StockMark, TokenIcon, Dialog, issuerVar, Count, type Route } from "./core";
+import { Lang, sp, useTx, cash, usd, tokens, pct, ago, stamp, useNow, go, setQuery, IssuerName, IssuerMark, StockMark, TokenIcon, Dialog, issuerVar, Count, Spark, Delta, type Route } from "./core";
 import { useLookalikes } from "./lookalikes";
 import { useVenueCells, aggCells, type Cell } from "./venues";
 import { QuoteGrid, Burst, cellVenue } from "./QuoteGrid";
+import { SlideToBuy, WalletFlow } from "./SlideBuy";
 import { useMarket, findStock, hourlyBasis } from "./marketData";
 import {
   useQuotes,
@@ -46,8 +47,10 @@ function parseAmount(s: string) {
 
 export default function Trade({ route }: { route: Route }) {
   const m = useMarket();
-  const symbol = m.stocks.some((s) => s.tic === route.q.get("symbol")) ? route.q.get("symbol")! : "NVDA";
+  const picked = m.stocks.some((s) => s.tic === route.q.get("symbol")) ? route.q.get("symbol")! : null;
   const side = route.q.get("side") === "sell" ? "sell" : "buy";
+  if (!picked && side === "buy") return <main className="trade-pick"><StockPicker /></main>;
+  const symbol = picked ?? "NVDA";
   return (
     <main className="trade-layout">
       {side === "buy" ? <Buy key={symbol} symbol={symbol} route={route} /> : <Sell key={symbol} symbol={symbol} />}
@@ -85,7 +88,7 @@ function StockSelect({ symbol }: { symbol: string }) {
           aria-label={tx("股票", "Stock")}
           value={symbol}
           onChange={(e) => {
-            setQuery({ symbol: e.target.value, issuer: undefined });
+            setQuery({ symbol: e.target.value, issuer: undefined, run: undefined });
             dispatchEvent(new Event("ww:route"));
           }}
         >
@@ -102,17 +105,22 @@ function StockSelect({ symbol }: { symbol: string }) {
 /* ================= BUY ================= */
 function Buy({ symbol, route }: { symbol: string; route: Route }) {
   const tx = useTx(), en = useContext(Lang), m = useMarket(), now = useNow(1000);
-  const initial = parseAmount(route.q.get("amount") || "") ?? 10000;
-  const [text, setText] = useState(String(initial)),
+  const initial = parseAmount(route.q.get("amount") || "");
+  const [text, setText] = useState(initial ? String(initial) : ""),
     [amount, setAmount] = useState<number | null>(initial),
     [nonce, setNonce] = useState(0),
     [override, setOverride] = useState<QuoteRun | null>(null),
     [picked, setPicked] = useState<string | null>(route.q.get("issuer")),
     [receipt, setReceipt] = useState<null | { issuer: string; tokens: number; amount: number; symbol: string }>(null),
     [open, setOpen] = useState(false),
-    [sheet, setSheet] = useState(false),
     [manualN, setManualN] = useState(0),
-    [t0, setT0] = useState(() => Date.now());
+    [t0, setT0] = useState(() => Date.now()),
+    // Nothing is quoted until the person asks: a link may pre-fill the stock and amount, but only run=1 starts at once.
+    [started, setStarted] = useState(() => route.q.get("run") === "1" && initial !== null),
+    [wallet, setWallet] = useState(false),
+    [won, setWon] = useState<{ edge: number; worst: string } | null>(null);
+  const resultRef = useRef<HTMLElement>(null);
+  useEffect(() => { if (route.q.get("run")) setQuery({ run: undefined }); }, []);
   const typed = parseAmount(text);
   useEffect(() => {
     const id = setTimeout(() => {
@@ -123,7 +131,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
   }, [text]);
   const [auto, setAuto] = useState(false);
   const autoCount = useRef(0);
-  const live = useQuotes(m, symbol, amount, nonce);
+  const live = useQuotes(m, symbol, started ? amount : null, nonce);
   const fresh = override && live && override.symbol === live.symbol && override.amount === live.amount && override.at >= live.at ? override : live;
   // While an automatic refresh is under way, keep showing the last answer instead of flashing back to "asking".
   const prev = useRef<QuoteRun | null>(null);
@@ -169,10 +177,10 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
   // The issuer × venue grid: Jupiter's own route per issuer plus live single-venue quotes.
   const venueKey = `${symbol}|${amount}|${manualN}`;
   useEffect(() => setT0(Date.now()), [venueKey]);
-  const venueCells = useVenueCells(m, symbol, amount, venueKey, !(run && run.status === "done" && run.source !== "live"));
+  const venueCells = useVenueCells(m, symbol, amount, venueKey, started && !(run && run.status === "done" && run.source !== "live"));
   const cells: Cell[] = [...aggCells(run), ...venueCells];
   const okCells = cells.filter((c) => c.state === "ok" && c.tokens! > 0);
-  const cooking = typed !== null && !receipt && run?.status !== "failed" &&
+  const cooking = started && typed !== null && !receipt && run?.status !== "failed" &&
     (!run || (run.status === "loading" && !refreshing) || venueCells.some((c) => c.state === "waiting") || now - t0 < 2600);
   const bestCell = chosen ? okCells.filter((c) => c.issuer === chosen.issuer).sort((a, b) => b.tokens! - a.tokens!)[0] ?? null : null;
   const bestTokens = bestCell?.tokens ?? chosen?.shares ?? 0;
@@ -188,15 +196,36 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
     : frac < 0.55 ? tx("问 Jupiter 和做市商…", "Asking Jupiter and its market makers…")
     : frac < 1 ? tx(`问 ${poolNames || "各个池子"}…`, `Asking ${poolNames || "each pool"}…`)
     : tx("算卖回成本，挑出最值的那一个…", "Working out sell-back costs and picking the best…");
-  function confirm() {
-    if (!canOrder || !run || !chosen || Date.now() - run.at >= QUOTE_TTL) return;
+  /** Why the current quote can't be signed any more, or null when it can. Checked when the person signs. */
+  function signBlock(): string | null {
+    if (!canOrder || !run || !chosen || Date.now() - run.at >= QUOTE_TTL) return tx("报价已经过期。关掉这个窗口，等它自动刷新后再滑一次。", "The quote has expired. Close this, let it refresh, then slide again.");
     const v = findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)!;
-    try { if (assertUnitsTradable(v.units!) !== selectedMultiplier) return; } catch { return; }
+    try { if (assertUnitsTradable(v.units!) !== selectedMultiplier) return tx("这个代币的数量换算刚变过，重新询价后再买。", "This token's unit conversion just changed; ask again first."); } catch { return tx("数量换算信息过期，重新询价后再买。", "Quantity conversion is out of date; ask again first."); }
+    return null;
+  }
+  function confirm() {
+    if (!run || !chosen) return;
+    const v = findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)!;
     addHolding({ symbol, issuer: chosen.issuer, mint: chosen.mint, dec: v.dec, multiplier: selectedMultiplier!, tokens: bestTokens, cost: run.amount,
       edgeUsd: Math.max(0, edge), worstIssuer: worstCell ? `${worstCell.issuer} · ${cellVenue(worstCell, tx)}` : undefined });
     setReceipt({ issuer: chosen.issuer, tokens: bestTokens, amount: run.amount, symbol });
-    setSheet(false);
+    setWon(worstCell && edge >= 0.01 ? { edge, worst: `${worstCell.issuer} · ${cellVenue(worstCell, tx)}` } : null);
   }
+  /** After the wallet closes, bring the receipt into view where the result was, instead of wherever focus lands. */
+  const showReceipt = () => {
+    setWallet(false);
+    requestAnimationFrame(() => requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })));
+  };
+  const start = () => {
+    if (typed === null) return;
+    setAmount(typed);
+    setQuery({ amount: typed });
+    setReceipt(null);
+    setStarted(true);
+    setManualN((n) => n + 1);
+    setT0(Date.now());
+    requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+  };
   const v = ranked ? verdict(ranked, tx) : null;
   const best = ranked?.best ?? null;
   const name0 = en ? findStock(m, symbol).en : findStock(m, symbol).cn;
@@ -230,6 +259,9 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               value={text}
               aria-invalid={typed === null}
               aria-describedby="amount-help"
+              autoFocus={!initial}
+              placeholder={tx("比如 1000", "e.g. 1000")}
+              onKeyDown={(e) => { if (e.key === "Enter" && !started) start(); }}
               onChange={(e) => {
                 setText(e.target.value);
                 setReceipt(null);
@@ -246,21 +278,26 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               </button>
             ))}
           </div>
-          <button className="full" disabled={!amount || run?.status === "loading" || refreshing} onClick={() => (manual(), setReceipt(null))}>
-            <RotateCw size={16} />
-            {tx("重新询价", "Ask again")}
-          </button>
+          {started ? (
+            <button className="full" disabled={!amount || run?.status === "loading" || refreshing} onClick={() => (manual(), setReceipt(null))}>
+              <RotateCw size={16} />
+              {tx("重新询价", "Ask again")}
+            </button>
+          ) : (
+            <button className="full primary" disabled={typed === null} onClick={start}>{tx("开始比价", "Compare now")}</button>
+          )}
           <SourceLine run={run} />
         </div>
       </aside>
 
       <div className="trade-content">
-        <section className={"card result" + (receipt ? " receipt" : "") + (cooking ? " cooking" : "")} aria-live="polite">
-          {chosen && <Burst fire={!cooking && run?.status === "done" && run.source === "live" && !receipt && edge >= 0.01 ? venueKey : null} issuer={chosen.issuer} />}
+        <section ref={resultRef} className={"card result" + (receipt ? " receipt" : "") + (cooking ? " cooking" : "") + (!started ? " idle-card" : "")} aria-live="polite">
+          {chosen && <Burst fire={receipt ? "r" + venueKey : !cooking && run?.status === "done" && run.source === "live" && edge >= 0.01 ? venueKey : null} issuer={receipt?.issuer ?? chosen.issuer} />}
           {receipt ? (
             <>
-              <Check size={28} />
-              <h2>{tx(`已模拟买入 ${tokens(receipt.tokens)} 枚 ${receipt.symbol}（${receipt.issuer}）`, `Simulated buy: ${tokens(receipt.tokens)} ${receipt.symbol} from ${receipt.issuer}`)}</h2>
+              <span className="receipt-check" aria-hidden="true"><Check size={30} /></span>
+              <h2>{tx(`已模拟买入 ${tokens(receipt.tokens)} 枚 ${findStock(m, receipt.symbol).versions.find((x) => x.iss === receipt.issuer)?.sym ?? receipt.symbol}`, `Simulated buy: ${tokens(receipt.tokens)} ${findStock(m, receipt.symbol).versions.find((x) => x.iss === receipt.issuer)?.sym ?? receipt.symbol}`)}</h2>
+              {won && <p className="receipt-win">{tx("比最差的选择多拿", "More than the worst choice")} <b className="num">+{usd(won.edge)}</b><small>{tx(`最差：${won.worst}`, `Worst: ${won.worst}`)}</small></p>}
               <p>{tx(`记作花了 ${cash(receipt.amount)}，已经放进你的模拟持仓，之后按实时报价算现在值多少。比赛版只做模拟，没有花真钱，也没有上链。`, `Recorded as ${cash(receipt.amount)} and added to your simulated portfolio, valued at live quotes from now on. This contest build only simulates: no real money, nothing onchain.`)}</p>
               <div className="actions">
                 <button className="primary" onClick={() => go("/portfolio")}>{tx("看我的持仓", "See my portfolio")}</button>
@@ -268,8 +305,8 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                 <button onClick={() => (setQuery({ side: "sell" }), dispatchEvent(new Event("ww:route")))}>{tx("去卖出", "Go to sell")}</button>
               </div>
             </>
-          ) : typed === null ? (
-            <h2 className="result-wait">{tx("先填一个金额，再比价", "Enter an amount to compare")}</h2>
+          ) : !started || typed === null ? (
+            <Idle symbol={symbol} typed={typed} onStart={start} />
           ) : run?.status === "failed" ? (
             <>
               <h2 className="result-wait">{run.cause ? failText(run.cause, tx) : tx("这次一家都没回话", "No issuer answered this time")}</h2>
@@ -325,9 +362,9 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                 ) : blocked && stale && !changed ? (
                   <button className="primary" onClick={manual}>{blocked}</button>
                 ) : (
-                  <button className="primary" disabled={!canOrder} onClick={() => setSheet(true)}>
-                    {canOrder && chosen ? tx(`模拟买入 ${tokens(bestTokens)} 枚`, `Simulated buy: ${tokens(bestTokens)} tokens`) : blocked}
-                  </button>
+                  canOrder && chosen
+                    ? <SlideToBuy label={tx(`向右滑动，模拟买入 ${tokens(bestTokens)} 枚`, `Slide to buy ${tokens(bestTokens)} tokens (simulated)`)} onDone={() => setWallet(true)} />
+                    : <button className="primary" disabled>{blocked}</button>
                 )}
                 <p className="source">
                   {quotedAgo !== null && <>{tx(`报价 ${quotedAgo} 秒前，30 秒一过会自动刷新`, `Quoted ${quotedAgo}s ago; refreshes by itself after 30 seconds`)}<br /></>}
@@ -400,32 +437,11 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
           <VsJupiter symbol={symbol} chosen={chosen} res={ranked} />
         )}
 
-        {sheet && chosen && run && ranked && (
-          <Dialog title={tx("确认这一单", "Confirm this order")} onClose={() => setSheet(false)}>
-            <div className="ticket" style={issuerVar(chosen.issuer)}>
-              <p className="ticket-kicker">{tx("模拟下单，不花真钱", "Simulated order, no real money")}</p>
-              <div className="ticket-head">
-                <TokenIcon mint={chosen.mint} issuer={chosen.issuer} size={40} />
-                <div>
-                  <h2>{tx(`买入 ${tokens(bestTokens)} 枚 ${findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)?.sym ?? symbol}`, `Buy ${tokens(bestTokens)} ${findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)?.sym ?? symbol}`)}</h2>
-                  <small>{tx(`${chosen.issuer} 发行的${name}，支付 ${cash(run.amount)} USDC`, `${name} issued by ${chosen.issuer}, paying ${cash(run.amount)} USDC`)}</small>
-                </div>
-              </div>
-              <p className="ticket-label">{tx("下单前替你核对过", "Checked before you buy")}</p>
-              <Reasons symbol={symbol} res={ranked} chosen={chosen} router={chosenRouter} />
-              <dl className="ticket-route">
-                <dt>{tx("怎么成交", "How it fills")}</dt>
-                <dd>{tx(`走 ${bestCell ? cellVenue(bestCell, tx) : "Jupiter"} 成交，你的钱包签一次名，代币直接到你自己的钱包。`, `Fills via ${bestCell ? cellVenue(bestCell, tx) : "Jupiter"}; you sign once and the tokens land in your own wallet.`)}</dd>
-                <dt>{tx("比赛版", "Contest build")}</dt>
-                <dd>{tx("不连钱包，只记进你的模拟持仓，之后按实时报价算盈亏。", "No wallet: the buy goes into your simulated portfolio and is valued at live quotes.")}</dd>
-              </dl>
-              <div className="actions">
-                <button className="primary" disabled={!canOrder} onClick={confirm}>{canOrder ? tx("确认模拟买入", "Confirm simulated buy") : blocked || tx("报价已过期", "Quote expired")}</button>
-                <button onClick={() => setSheet(false)}>{tx("再看看", "Not yet")}</button>
-              </div>
-              {quotedAgo !== null && <small className="source">{tx(`报价 ${quotedAgo} 秒前，30 秒内有效`, `Quoted ${quotedAgo}s ago, valid for 30 seconds`)}</small>}
-            </div>
-          </Dialog>
+        {wallet && chosen && run && ranked && (
+          <WalletFlow issuer={chosen.issuer} mint={chosen.mint} sym={findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)?.sym ?? symbol}
+            pay={run.amount} get={bestTokens} venue={bestCell ? cellVenue(bestCell, tx) : "Jupiter"}
+            checks={<Reasons symbol={symbol} res={ranked} chosen={chosen} router={chosenRouter} />}
+            canSign={signBlock} onCommit={confirm} onClose={showReceipt} />
         )}
 
         {typed !== null && run && run.status === "done" && (
@@ -741,6 +757,57 @@ function VsJupiter({ symbol, chosen, res }: { symbol: string; chosen: Ranked; re
         </div>
       </div>
       <p className="source">{tx("成交仍然走 Jupiter：我们决定买哪一个，Jupiter 负责把单子成交，就像券商背后接着交易所。", "Orders still fill through Jupiter: we decide which token to buy, Jupiter executes, like a broker routing to an exchange.")}</p>
+    </section>
+  );
+}
+
+/** Before anything is asked: what will be compared for this stock, and one clear button. */
+function Idle({ symbol, typed, onStart }: { symbol: string; typed: number | null; onStart: () => void }) {
+  const tx = useTx(), en = useContext(Lang), m = useMarket();
+  const s = findStock(m, symbol);
+  const open = s.versions.filter((v) => !RESTRICTED.has(v.iss));
+  const pools = open.reduce((a, v) => a + (v.pools ?? []).filter((p) => p.jup).slice(0, 4).length, 0);
+  return (
+    <div className="idle">
+      <p className="lead">{tx(`买${en ? " " : ""}${en ? s.en : s.cn}`, `Buying ${s.en}`)}</p>
+      <h2>{typed === null ? tx("填一个金额，我们替你问遍每一家", "Enter an amount and we'll ask everyone") : tx(`准备好了：用 ${cash(typed)} 买`, `Ready: ${cash(typed)} into ${s.tic}`)}</h2>
+      <p>{tx(`会同时问 ${open.length} 个正版版本、${pools} 个 Solana 池子和 Jupiter 的做市商，挑出到手最多的那一个。`, `We'll ask ${open.length} official versions, ${pools} Solana pools and Jupiter's market makers at once, and pick the one that gives you the most.`)}</p>
+      <ul className="idle-list">
+        {open.map((v) => (
+          <li key={v.mint} style={issuerVar(v.iss)}>
+            <TokenIcon mint={v.mint} issuer={v.iss} size={26} />
+            <span><b className="num">{v.sym}</b><small>{v.iss}</small></span>
+            <span className="venues">{(v.pools ?? []).length ? (v.pools ?? []).slice(0, 4).map((p) => <i key={p.dex}>{p.name}</i>) : <i className="mm">{tx("Jupiter 做市商", "Jupiter market makers")}</i>}</span>
+          </li>
+        ))}
+      </ul>
+      <button className="primary big" disabled={typed === null} onClick={onStart}>{typed === null ? tx("先在左边填金额", "Enter an amount first") : tx(`开始比价`, `Compare now`)}</button>
+    </div>
+  );
+}
+
+/** First step of the trade page: pick a stock. Each tile shows its deepest Solana token's price and last day. */
+function StockPicker() {
+  const tx = useTx(), en = useContext(Lang), m = useMarket();
+  return (
+    <section className="picker">
+      <h1>{tx("想买哪只股票？", "Which stock?")}</h1>
+      <p>{tx("选一只，再填金额。我们会替你问遍它在 Solana 上的每个正版和每个池子。", "Pick one, then an amount. We'll ask every official version and every Solana pool for you.")}</p>
+      <div className="picker-grid">
+        {m.stocks.map((s) => {
+          const v = [...s.versions].filter((x) => x.px && x.px > 0).sort((a, b) => (b.liq ?? 0) - (a.liq ?? 0))[0];
+          const open = s.versions.filter((x) => !RESTRICTED.has(x.iss));
+          const pools = open.reduce((a, x) => a + (x.pools ?? []).reduce((b, p) => b + p.pools, 0), 0);
+          return (
+            <button key={s.tic} className="pick-tile" onClick={() => go("/trade", { symbol: s.tic })}>
+              <span className="pt-top"><StockMark tic={s.tic} size={34} /><span><b className="num">{s.tic}</b><small>{en ? s.en : s.cn}</small></span></span>
+              <span className="pt-mid"><b className="num">{v?.px ? cash(v.px, 2) : "—"}</b><Delta v={v?.chg24} /></span>
+              <Spark data={v?.spark} w={150} h={34} />
+              <small className="pt-foot">{tx(`${open.length} 个正版 · ${pools} 个池子`, `${open.length} versions · ${pools} pools`)}</small>
+            </button>
+          );
+        })}
+      </div>
     </section>
   );
 }

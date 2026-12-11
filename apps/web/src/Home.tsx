@@ -131,7 +131,7 @@ export default function Home() {
             <SourceLine run={run} />
           </div>
           <div className="actions">
-            <button className="primary" disabled={typed === null} onClick={() => go("/trade", { symbol, amount: typed ?? undefined })}>{tx("去比价", "Compare now")}</button>
+            <button className="primary" disabled={typed === null} onClick={() => go("/trade", { symbol, amount: typed ?? undefined, run: typed ? 1 : undefined })}>{tx("去比价", "Compare now")}</button>
             <button onClick={() => go("/agent")}>{tx("接入 AI Agent", "For AI agents")}</button>
           </div>
         </div>
