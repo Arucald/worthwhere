@@ -342,7 +342,7 @@ export default function Prism({
               <>
                 <span
                   className="issuer-icon"
-                  style={{ background: colors[q.issuer] }}
+                  style={{ background: colors[q.issuer], boxShadow: `0 0 0 1.5px ${colors[q.issuer]}, 0 0 16px ${colors[q.issuer]}` }}
                 >
                   {q.logo && (
                     <img src={import.meta.env.BASE_URL + q.logo} alt="" />

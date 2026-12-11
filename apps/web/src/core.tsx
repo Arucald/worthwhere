@@ -137,6 +137,47 @@ export function useScrollMemory() {
 }
 
 /* ---------- small pieces ---------- */
+/** Each issuer's own colour (from its logo), as a CSS custom property for data marks: bars, beams, the chosen row. */
+export const issuerVar = (issuer: string) => ({ ["--c" as string]: colors[issuer] ?? "#8a93a6" }) as React.CSSProperties;
+/** A number that runs to its new value (ease-out). Starts from `from` on first render; jumps when motion is reduced. */
+export function useTween(target: number, ms = 700, from = target) {
+  const [v, setV] = useState(from);
+  const cur = useRef(from);
+  useEffect(() => {
+    const a = cur.current;
+    const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || a === target || !Number.isFinite(target)) { cur.current = target; setV(target); return; }
+    let raf = 0;
+    const t0 = performance.now();
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / ms), x = a + (target - a) * (1 - Math.pow(1 - k, 3));
+      cur.current = x; setV(x);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+  return v;
+}
+/** Adds "seen" to a section the first time it scrolls into view, so its bars can grow in. */
+export function useSeen<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || seen) return;
+    if (typeof IntersectionObserver !== "function") { setSeen(true); return; }
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); io.disconnect(); } }, { threshold: 0.25 });
+    io.observe(el);
+    return () => io.disconnect();
+  });
+  return [ref, seen ? " seen" : ""] as const;
+}
+/** Shows a number counting up to its value, formatted by `fmt`. Screen readers get the final value only. */
+export function Count({ value, fmt, from = 0, ms = 700 }: { value: number; fmt: (n: number) => string; from?: number; ms?: number }) {
+  const v = useTween(value, ms, from);
+  return <><span aria-hidden="true">{fmt(v)}</span><span className="sr-only">{fmt(value)}</span></>;
+}
 /** Each issuer's own icon (served from /assets/issuers); two-letter mark if the image fails. */
 const ISSUER_MARK: Record<string, string> = { xStocks: "xS", Ondo: "On", Backpack: "Bp", Securitize: "Se" };
 export function IssuerMark({ issuer, size = 28 }: { issuer: string; size?: number }) {

@@ -1,9 +1,9 @@
 export type Issuer = "xStocks" | "Ondo" | "Backpack" | "Securitize";
 export const colors: Record<string, string> = {
-  xStocks: "#4F8DEB",
-  Ondo: "#D0873F",
-  Backpack: "#9479EC",
-  Securitize: "#2FAE8C",
+  xStocks: "#25B193",
+  Ondo: "#5B8CFF",
+  Backpack: "#F0525B",
+  Securitize: "#C99A2A",
 };
 /** Token decimals by issuer on Solana. The refresh script overwrites these per mint from Jupiter's token list. */
 export const DECIMALS: Record<string, number> = {

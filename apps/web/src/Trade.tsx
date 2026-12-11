@@ -1,7 +1,8 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ExternalLink, RotateCw } from "lucide-react";
 import { colors, LIMITS, RESTRICTED, unitScale, assertUnitsTradable, unitsTransition, type Ranked, type BuyQuote, type MintUnits } from "../../../packages/quotes/src/index";
-import { Lang, sp, useTx, cash, usd, tokens, pct, ago, stamp, useNow, go, setQuery, IssuerName, IssuerMark, StockMark, type Route } from "./core";
+import { Lang, sp, useTx, cash, usd, tokens, pct, ago, stamp, useNow, go, setQuery, IssuerName, IssuerMark, StockMark, TokenIcon, Dialog, issuerVar, Count, type Route } from "./core";
+import { useLookalikes } from "./lookalikes";
 import { useMarket, findStock, hourlyBasis } from "./marketData";
 import {
   useQuotes,
@@ -22,7 +23,6 @@ import { verdict, rowTag, reasonText, SourceLine, failText } from "./verdicts";
 import { Reasons } from "./checks";
 import { VenueTable } from "./Market";
 
-const jupiterLink = (mint: string) => `https://jup.ag/swap/USDC-${mint}`;
 /** Each issuer's own page on who can hold and trade its tokens. */
 export const ISSUER_RULES: Record<string, string> = {
   xStocks: "https://docs.xstocks.fi/docs/frequently-asked-questions",
@@ -107,7 +107,8 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
     [override, setOverride] = useState<QuoteRun | null>(null),
     [picked, setPicked] = useState<string | null>(route.q.get("issuer")),
     [receipt, setReceipt] = useState<null | { issuer: string; tokens: number; amount: number; symbol: string }>(null),
-    [open, setOpen] = useState(false);
+    [open, setOpen] = useState(false),
+    [sheet, setSheet] = useState(false);
   const typed = parseAmount(text);
   useEffect(() => {
     const id = setTimeout(() => {
@@ -169,6 +170,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
     addHolding({ symbol, issuer: chosen.issuer, mint: chosen.mint, dec: v.dec, multiplier: selectedMultiplier!, tokens: chosen.shares, cost: run.amount,
       edgeUsd: worst ? (chosen.shares - worst.shares) * (chosen.reference ?? chosen.price) : 0, worstIssuer: worst?.issuer });
     setReceipt({ issuer: chosen.issuer, tokens: chosen.shares, amount: run.amount, symbol });
+    setSheet(false);
   }
   const v = ranked ? verdict(ranked, tx) : null;
   const best = ranked?.best ?? null;
@@ -263,7 +265,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               <p className="lead">{chosen && chosen !== best ? tx(`用 ${cash(run.amount)} 买${name}，你选了`, `Putting ${cash(run.amount)} into ${name}, you picked`) : tx(`用 ${cash(run.amount)} 买${name}，最值的是`, `Putting ${cash(run.amount)} into ${name}, the best deal is`)}</p>
               {chosen ? (
                 <>
-                  <div className="result-name">
+                  <div className="result-name" style={issuerVar(chosen.issuer)} key={run.id + chosen.issuer}>
                     <IssuerMark issuer={chosen.issuer} size={44} />
                     <h2>{chosen.issuer}</h2>
                   </div>
@@ -290,14 +292,13 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                 ) : blocked && stale && !changed ? (
                   <button className="primary" onClick={manual}>{blocked}</button>
                 ) : (
-                  <button className="primary" disabled={!canOrder} onClick={confirm}>
+                  <button className="primary" disabled={!canOrder} onClick={() => setSheet(true)}>
                     {canOrder && chosen ? tx(`模拟买入 ${tokens(chosen.shares)} 枚`, `Simulated buy: ${tokens(chosen.shares)} tokens`) : blocked}
                   </button>
                 )}
                 <p className="source">
                   {quotedAgo !== null && <>{tx(`报价 ${quotedAgo} 秒前，30 秒一过会自动刷新`, `Quoted ${quotedAgo}s ago; refreshes by itself after 30 seconds`)}<br /></>}
-                  {tx("比赛版只做模拟，不连钱包、不花钱；正式版接上钱包，就能按这个推荐直接成交。", "The contest build only simulates; a wallet-connected version would fill this same pick for real. ")}
-                  {chosen && <a className="text-link inline" href={jupiterLink(chosen.mint)} target="_blank" rel="noreferrer">{tx("想真买，去 Jupiter 自己下单", "To buy for real, trade on Jupiter yourself")}</a>}
+                  {tx("比赛版只做模拟，不连钱包、不花钱；正式版接上钱包，在这里签一次名就按这个推荐成交。", "The contest build only simulates; with a wallet connected, one signature here fills this same pick.")}
                 </p>
               </div>
             </>
@@ -317,7 +318,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                 const isChosen = chosen?.issuer === st.issuer;
                 const warn = !!r && !r.eligible && r.reason !== "whitelist";
                 return (
-                  <label key={st.issuer} className={"pick-row" + (isChosen ? " chosen" : "") + (!selectable ? " off" : "")}>
+                  <label key={st.issuer} className={"pick-row" + (isChosen ? " chosen" : "") + (!selectable ? " off" : "")} style={issuerVar(st.issuer)}>
                     <input type="radio" name="issuer" checked={isChosen} disabled={!selectable} onChange={() => (setPicked(st.issuer), setQuery({ issuer: st.issuer }), setReceipt(null))} />
                     <IssuerMark issuer={st.issuer} size={32} />
                     <span className="who">
@@ -344,7 +345,7 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
                         </button>
                       )}
                     </span>
-                    <b className="n num">{r ? `${tokens(r.shares)} ${tx("枚", "tokens")}` : "—"}</b>
+                    <b className="n num">{r ? <><Count value={r.shares} fmt={tokens} from={r.shares * 0.9} />{" " + tx("枚", "tokens")}</> : "—"}</b>
                     <span className={"n tag" + (warn && (r?.lossUsd ?? 0) >= 0.005 ? " warn" : "")}>{r && ranked ? rowTag(r, ranked, tx) : st.state === "failed" && st.why === "restricted" ? tx("本站不比较", "Not compared") : ""}</span>
                   </label>
                 );
@@ -360,6 +361,38 @@ function Buy({ symbol, route }: { symbol: string; route: Route }) {
               ))}
             </p>
           </section>
+        )}
+
+        {typed !== null && run && run.status === "done" && run.source === "live" && chosen && ranked && !receipt && (
+          <VsJupiter symbol={symbol} chosen={chosen} res={ranked} />
+        )}
+
+        {sheet && chosen && run && ranked && (
+          <Dialog title={tx("确认这一单", "Confirm this order")} onClose={() => setSheet(false)}>
+            <div className="ticket" style={issuerVar(chosen.issuer)}>
+              <p className="ticket-kicker">{tx("模拟下单 · 不花真钱", "Simulated order · no real money")}</p>
+              <div className="ticket-head">
+                <TokenIcon mint={chosen.mint} issuer={chosen.issuer} size={40} />
+                <div>
+                  <h2>{tx(`买入 ${tokens(chosen.shares)} 枚 ${findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)?.sym ?? symbol}`, `Buy ${tokens(chosen.shares)} ${findStock(m, symbol).versions.find((x) => x.iss === chosen.issuer)?.sym ?? symbol}`)}</h2>
+                  <small>{tx(`${chosen.issuer} 发行的${name}，支付 ${cash(run.amount)} USDC`, `${name} issued by ${chosen.issuer}, paying ${cash(run.amount)} USDC`)}</small>
+                </div>
+              </div>
+              <p className="ticket-label">{tx("下单前替你核对过", "Checked before you buy")}</p>
+              <Reasons symbol={symbol} res={ranked} chosen={chosen} router={chosenRouter} />
+              <dl className="ticket-route">
+                <dt>{tx("怎么成交", "How it fills")}</dt>
+                <dd>{tx(`通过 Jupiter 成交（${routeName(chosenRouter, tx)}），你的钱包签一次名，代币直接到你自己的钱包。`, `Filled through Jupiter (${routeName(chosenRouter, tx)}); you sign once and the tokens land in your own wallet.`)}</dd>
+                <dt>{tx("这次", "This time")}</dt>
+                <dd>{tx("比赛版不连钱包，只记进你的模拟持仓，之后按实时报价算盈亏。", "The contest build connects no wallet: it records the buy in your simulated portfolio and values it at live quotes.")}</dd>
+              </dl>
+              <div className="actions">
+                <button className="primary" disabled={!canOrder} onClick={confirm}>{canOrder ? tx("确认模拟买入", "Confirm simulated buy") : blocked || tx("报价已过期", "Quote expired")}</button>
+                <button onClick={() => setSheet(false)}>{tx("再看看", "Not yet")}</button>
+              </div>
+              {quotedAgo !== null && <small className="source">{tx(`报价 ${quotedAgo} 秒前，30 秒内有效`, `Quoted ${quotedAgo}s ago, valid for 30 seconds`)}</small>}
+            </div>
+          </Dialog>
         )}
 
         {typed !== null && run && run.status === "done" && (
@@ -627,5 +660,54 @@ function Sell({ symbol }: { symbol: string }) {
         </section>
       </div>
     </>
+  );
+}
+
+/**
+ * Why not just buy on Jupiter: Jupiter swaps USDC into whichever token you pick, and its search returns many tokens
+ * with the same ticker. We decide which token (real ones only, best issuer, checked price); Jupiter still fills the order.
+ */
+function VsJupiter({ symbol, chosen, res }: { symbol: string; chosen: Ranked; res: NonNullable<QuoteRun["ranked"]> }) {
+  const tx = useTx(), en = useContext(Lang), m = useMarket();
+  const s = findStock(m, symbol);
+  const look = useLookalikes(s.tic, s.versions.map((v) => v.mint));
+  const name = en ? s.en : s.cn;
+  const worst = res.worst && res.worst !== chosen && res.worst.shares < chosen.shares ? res.worst : null;
+  const edge = worst ? (chosen.shares - worst.shares) * (chosen.reference ?? chosen.price) : 0;
+  const real = look ? look.items.filter((x) => x.official).length : s.versions.length;
+  const issuerOf = (mint: string) => s.versions.find((v) => v.mint === mint)?.iss ?? "";
+  return (
+    <section className="card vs-jup">
+      <h2>{tx("为什么不直接去 Jupiter 买", "Why not just buy on Jupiter")}</h2>
+      <div className="vs-cols">
+        <div className="vs-col">
+          <p className="vs-label">{tx(`在 Jupiter 搜「${s.tic}」`, `Search "${s.tic}" on Jupiter`)}</p>
+          {look ? (
+            <>
+              <ul className="vs-grid" aria-label={tx(`${look.items.length} 个同名代币，${real} 个正版`, `${look.items.length} tokens named ${s.tic}, ${real} real`)}>
+                {look.items.map((x, i) => (
+                  <li key={x.id} className={x.official ? "real" : "fake"} style={{ ...(x.official ? issuerVar(issuerOf(x.id)) : {}), ["--i" as string]: i }}>
+                    {x.official ? <TokenIcon mint={x.id} issuer={issuerOf(x.id)} size={22} /> : <span aria-hidden="true">?</span>}
+                  </li>
+                ))}
+              </ul>
+              <p>{tx(`同名的 ${look.items.length} 个，正版只有 ${real} 个，各家价格还不一样。Jupiter 只负责把 USDC 换成你点中的那一个，点哪个要你自己判断。`, `${look.items.length} tokens share the name and only ${real} are real, each at its own price. Jupiter swaps into whichever one you click; picking is up to you.`)}</p>
+            </>
+          ) : (
+            <p>{tx(`同一个代码下混着冒名的代币，正版的几家价格还不一样。Jupiter 只负责把 USDC 换成你点中的那一个。`, `Lookalikes share the ticker and the real versions price differently. Jupiter swaps into whichever one you click.`)}</p>
+          )}
+        </div>
+        <div className="vs-col here" style={issuerVar(chosen.issuer)}>
+          <p className="vs-label">{tx("在这里", "Here")}</p>
+          <p className="vs-pick"><IssuerMark issuer={chosen.issuer} size={28} />{tx(`直接给你 ${chosen.issuer}`, `We hand you ${chosen.issuer}`)}</p>
+          <ul className="vs-list">
+            <li>{tx(`只比 ${s.versions.length} 个正版合约，冒名的不出现`, `Only the ${s.versions.length} official contracts; lookalikes never show`)}</li>
+            <li>{worst && edge >= 0.01 ? tx(`比 ${worst.issuer} 多拿 ${usd(edge)}`, `${usd(edge)} more than ${worst.issuer}`) : tx(`同时问了每一家，挑到手最多的`, `Every issuer asked at once; the most tokens wins`)}</li>
+            <li>{tx(`报价对过${name}的真实股价，也算好了卖回去要亏多少`, `Checked against ${name}'s real share price, with the sell-back cost worked out`)}</li>
+          </ul>
+        </div>
+      </div>
+      <p className="source">{tx("成交仍然走 Jupiter：我们决定买哪一个，Jupiter 负责把单子成交，就像券商背后接着交易所。", "Orders still fill through Jupiter: we decide which token to buy, Jupiter executes, like a broker routing to an exchange.")}</p>
+    </section>
   );
 }

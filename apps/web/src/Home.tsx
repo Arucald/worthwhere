@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { ArrowLeftRight, ShieldCheck, Wallet } from "lucide-react";
 import { rankQuotes, RESTRICTED } from "../../../packages/quotes/src/index";
-import { Lang, useTx, cash, usd, big, tokens, useNow, go, IssuerMark, StockMark, TokenIcon } from "./core";
+import { Lang, useTx, cash, usd, big, tokens, useNow, go, IssuerMark, StockMark, TokenIcon, issuerVar, Count, useSeen } from "./core";
 import { useMarket, findStock, bucketQuotes, quoteTime, type MarketData } from "./marketData";
 import { useQuotes, MIN_AMOUNT, MAX_AMOUNT } from "./live";
 import { verdict, rowTag, reasonText, SourceLine } from "./verdicts";
@@ -53,6 +53,7 @@ export default function Home() {
   return (
     <main className="home">
       <section className="home-hero">
+        <div className="hero-aurora" aria-hidden="true" />
         <div className="home-hero-copy">
           <h1>
             {tx("在链上买美股，", "Buy US stocks onchain.")}
@@ -104,18 +105,18 @@ export default function Home() {
                       <span />
                     </li>
                   ))
-                : rows.map((r) => {
+                : rows.map((r, i) => {
                     const wl = r.reason === "whitelist";
                     const warn = !wl && !res!.close && (!r.eligible || r === res!.worst) && r !== res!.best;
                     const note = wl ? "" : r.eligible ? "" : reasonText(r, tx);
                     return (
-                      <li key={r.issuer} className={(r === res!.best ? "best " : "") + (wl ? "off" : "")}>
+                      <li key={(run?.id ?? "") + r.issuer} className={"in " + (r === res!.best ? "best " : "") + (wl ? "off" : "")} style={{ ...issuerVar(r.issuer), ["--i" as string]: i }}>
                         <IssuerMark issuer={r.issuer} size={30} />
                         <span className="who">
                           {r.issuer}
                           {note && <small>{note}</small>}
                         </span>
-                        <b className="num">{tokens(r.shares)} {tx("枚", "tokens")}</b>
+                        <b className="num">{wl ? tokens(r.shares) : <Count value={r.shares} fmt={tokens} from={r.shares * 0.9} ms={650 + i * 120} />} {tx("枚", "tokens")}</b>
                         <span className={"tag" + (warn ? " warn" : "")}>{wl ? tx("要开户才能买", "Needs an account") : rowTag(r, res!, tx)}</span>
                       </li>
                     );
@@ -207,6 +208,7 @@ function Onchain() {
 }
 
 function Versions() {
+  const [seenRef, seen] = useSeen<HTMLElement>();
   const tx = useTx(), en = useContext(Lang), m = useMarket();
   const s = findStock(m, CASE);
   const time = useTimeLabel();
@@ -223,7 +225,7 @@ function Versions() {
   const list = rows.map((r) => r.issuer).join(tx("、", ", "));
   const vs = listed ? tx("正股", "the stock") : tx("参考价", "reference");
   return (
-    <section className="home-section versions">
+    <section ref={seenRef} className={"home-section versions grow" + seen}>
       <div>
         <h2>{tx("同一只股票，好几个版本", "One stock, several versions")}</h2>
         <p>
@@ -251,9 +253,10 @@ function Versions() {
         </div>
         <div className="version-cards">
           {rows.map((r, i) => (
-            <div className={"card" + (devs[i] === hi && hi >= 1 ? " warn" : "")} key={r.issuer}>
+            <div className={"card" + (devs[i] === hi && hi >= 1 ? " warn" : "")} key={r.issuer} style={issuerVar(r.issuer)}>
               <p><TokenIcon mint={r.mint} issuer={r.issuer} size={28} />{r.issuer}<small className="num">{sym(r.issuer)}</small></p>
               <b className="num">{cash(r.price, 2)}</b>
+              <span className="dev-track" aria-hidden="true"><i style={{ width: `${Math.max(3, (Math.abs(devs[i]) / Math.max(1, Math.abs(hi), ...devs.map(Math.abs))) * 100)}%` }} /></span>
               <small>{devs[i] >= 0 ? tx(`比${vs}高 ${devs[i].toFixed(1)}%`, `${devs[i].toFixed(1)}% above ${vs}`) : tx(`比${vs}低 ${Math.abs(devs[i]).toFixed(1)}%`, `${Math.abs(devs[i]).toFixed(1)}% below ${vs}`)}</small>
             </div>
           ))}
@@ -265,6 +268,7 @@ function Versions() {
 }
 
 function FourThings() {
+  const [seenRef, seen] = useSeen<HTMLElement>();
   const tx = useTx(), en = useContext(Lang), m = useMarket();
   const s = findStock(m, CASE);
   const name = en ? s.en : s.cn;
@@ -279,7 +283,7 @@ function FourThings() {
   const dev = priciest && base ? (priciest.price / base - 1) * 100 : null;
   if (m.settled === false) return null;
   return (
-    <section className="home-section">
+    <section ref={seenRef} className={"home-section grow" + seen}>
       <h2>{tx("下单前，我们替你核对四件事", "Four checks before you buy")}</h2>
       <div className="four-grid">
         <article className="card thing">
@@ -295,7 +299,7 @@ function FourThings() {
         <article className="card thing">
           <ul className="mini-rows">
             {at10.rows.filter((r) => r.reason !== "whitelist").slice(0, 3).map((r) => (
-              <li key={r.issuer} className={r === at10.best ? "best" : ""}><span>{r.issuer}</span><b className="num">{tokens(r.shares)} {tx("枚", "tokens")}</b></li>
+              <li key={r.issuer} className={r === at10.best ? "best" : ""} style={issuerVar(r.issuer)}><span><IssuerMark issuer={r.issuer} size={18} />{r.issuer}</span><b className="num">{tokens(r.shares)} {tx("枚", "tokens")}</b></li>
             ))}
           </ul>
           <h3>{tx("去哪家买", "Where to buy")}</h3>
@@ -336,6 +340,7 @@ function FourThings() {
 }
 
 function Board() {
+  const [seenRef, seen] = useSeen<HTMLElement>();
   const tx = useTx(), en = useContext(Lang), m = useMarket();
   const time = useTimeLabel();
   const rows = m.stocks
@@ -352,7 +357,7 @@ function Board() {
   if (!rows.length || m.settled === false) return null;
   const max = Math.max(...rows.map((r) => r.cost));
   return (
-    <section className="home-section board">
+    <section ref={seenRef} className={"home-section board grow" + seen}>
       <div className="board-head">
         <h2>{tx("今日差价榜", "Today's spread board")}</h2>
         <small className="source">{tx(`买 $1 万选错一家少拿多少，${time}`, `What a wrong pick costs on $10K. ${time}`)}</small>
@@ -374,7 +379,7 @@ function Board() {
                 <th scope="row"><span className="stock-cell"><StockMark tic={r.s.tic} size={28} /><span><b className="num">{r.s.tic}</b><small>{en ? r.s.en : r.s.cn}</small></span></span></th>
                 <td><span className="issuer-cell"><IssuerMark issuer={r.best} size={24} />{r.best}</span></td>
                 <td><span className="issuer-cell muted"><IssuerMark issuer={r.worst} size={24} />{r.worst}</span></td>
-                <td><span className="cost"><b className="num">{usd(r.cost)}</b><span className="track"><i style={{ width: `${Math.max(3, (r.cost / max) * 100)}%` }} /></span></span></td>
+                <td><span className="cost"><b className="num">{usd(r.cost)}</b><span className="track" style={issuerVar(r.worst)}><i style={{ width: `${Math.max(3, (r.cost / max) * 100)}%` }} /></span></span></td>
                 <td className="go"><button className="small" onClick={() => go("/trade", { symbol: r.s.tic, amount: 10000 })}>{tx("去比价", "Compare")}</button></td>
               </tr>
             ))}

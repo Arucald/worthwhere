@@ -2048,3 +2048,110 @@ button.small { min-height: 34px; padding: 4px 14px; font-size: 13px; border-colo
 /* ===== 2026-12-11 official marks ===== */
 img.issuer-mark.logo { display: inline-block; flex: none; border-radius: 28%; border: 0; background: #fff; object-fit: cover; padding: 0; }
 img.stock-mark.logo { display: inline-block; flex: none; border-radius: 50%; object-fit: cover; background: #232b3a; }
+
+/* ===== 2026-12-11 prism spectrum: issuer colours as light, plus key motion ===== */
+:root {
+  --spec-x: #25B193; --spec-o: #5B8CFF; --spec-b: #F0525B; --spec-s: #C99A2A;
+  --spectrum: linear-gradient(90deg, transparent, var(--spec-x) 22%, var(--spec-o) 46%, #9a7cff 60%, var(--spec-b) 78%, transparent);
+}
+/* the header's bottom rule becomes a thin band of refracted light */
+.site > header { position: relative; }
+.site > header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--spectrum); opacity: .55; pointer-events: none; }
+
+/* hero: the prism's light spills softly behind the copy */
+.home-hero { position: relative; isolation: isolate; }
+.hero-aurora { position: absolute; inset: -40px -10vw 0; z-index: -1; pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(38% 46% at 78% 42%, color-mix(in srgb, var(--spec-o) 22%, transparent), transparent 70%),
+    radial-gradient(30% 36% at 92% 28%, color-mix(in srgb, var(--spec-x) 16%, transparent), transparent 70%),
+    radial-gradient(28% 34% at 90% 70%, color-mix(in srgb, var(--spec-b) 13%, transparent), transparent 70%),
+    radial-gradient(40% 50% at 10% 0%, color-mix(in srgb, var(--spec-o) 9%, transparent), transparent 70%);
+  animation: aurora 18s ease-in-out infinite alternate; }
+@keyframes aurora { to { transform: translate3d(-2%, 1.5%, 0) scale(1.04); } }
+
+/* example rows: each issuer answers in turn, in its own light */
+.example-rows li.in { position: relative; overflow: hidden; animation: rowIn .5s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 110ms); }
+.example-rows li.in > * { position: relative; }
+.example-rows li.best { background: transparent; }
+.example-rows li.in.best::before { content: ""; position: absolute; inset: 0; border-radius: inherit; transform-origin: left center;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 30%, transparent), color-mix(in srgb, var(--c) 8%, transparent) 55%, transparent);
+  animation: beamIn .8s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 110ms + 250ms); }
+.example-rows li.in.best::after { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: var(--c); box-shadow: 0 0 12px var(--c);
+  animation: rowIn .4s both; animation-delay: calc(var(--i, 0) * 110ms + 450ms); }
+.example-rows li.best .issuer-mark { box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent), 0 0 18px color-mix(in srgb, var(--c) 45%, transparent); }
+.example-rows li.best .tag { color: color-mix(in srgb, var(--c) 55%, #fff); font-weight: 600; }
+@keyframes rowIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes beamIn { from { transform: scaleX(0); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
+
+/* versions: each card carries its issuer's colour on the price-gap bar */
+.version-cards .card { position: relative; overflow: hidden; }
+.version-cards .card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 60px; pointer-events: none;
+  background: radial-gradient(60% 100% at 20% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent 80%); }
+.dev-track { display: block; height: 4px; border-radius: 2px; background: var(--line-soft); margin: 10px 0 6px; overflow: hidden; }
+.dev-track i { display: block; height: 100%; border-radius: 2px; background: var(--c); box-shadow: 0 0 10px var(--c); }
+
+/* four checks: issuer rows keep their colour */
+.mini-rows li > span:first-child { display: inline-flex; align-items: center; gap: 8px; }
+.mini-rows li.best b { color: color-mix(in srgb, var(--c) 55%, #fff); }
+.size-bars i { background: linear-gradient(90deg, color-mix(in srgb, var(--spec-s) 70%, #fff), #e3a05e 60%, var(--spec-b)); }
+
+/* board: the bar is the colour of the issuer you'd lose money on */
+.cost .track i { background: var(--c, #e2e6ec); box-shadow: 0 0 10px color-mix(in srgb, var(--c, #fff) 50%, transparent); }
+
+/* bars grow in once their section is on screen */
+.grow .dev-track i, .grow .size-bars i, .grow .cost .track i { transform-origin: left center; transform: scaleX(0); transition: transform .9s cubic-bezier(.2, .8, .2, 1); }
+.grow.seen .dev-track i, .grow.seen .size-bars i, .grow.seen .cost .track i { transform: scaleX(1); }
+.grow.seen .size-bars li:nth-child(2) i, .grow.seen tr:nth-child(2) .track i { transition-delay: .12s; }
+.grow.seen .size-bars li:nth-child(3) i, .grow.seen tr:nth-child(3) .track i { transition-delay: .24s; }
+.grow.seen tr:nth-child(4) .track i { transition-delay: .36s; }
+.grow.seen tr:nth-child(5) .track i { transition-delay: .48s; }
+
+/* trade: picked issuer glows in its colour */
+.pick-row { position: relative; }
+.pick-row.chosen { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 20%, transparent), color-mix(in srgb, var(--c) 4%, transparent) 70%); box-shadow: inset 2px 0 0 var(--c); }
+.pick-row.chosen .issuer-mark { box-shadow: 0 0 16px color-mix(in srgb, var(--c) 50%, transparent); }
+.pick-row input { accent-color: var(--c, var(--text)); }
+.result-name { position: relative; animation: rowIn .5s cubic-bezier(.2, .8, .2, 1) both; }
+.result-name .issuer-mark { box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent), 0 0 28px color-mix(in srgb, var(--c) 55%, transparent); }
+.result-name h2 { background: linear-gradient(90deg, #fff 40%, color-mix(in srgb, var(--c) 70%, #fff)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* order ticket */
+.modal:has(.ticket) { max-width: 520px; }
+.ticket { position: relative; display: flex; flex-direction: column; gap: 14px; }
+.ticket::before { content: ""; position: absolute; inset: -28px -28px auto; height: 120px; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(70% 100% at 0% 0%, color-mix(in srgb, var(--c) 22%, transparent), transparent 75%); }
+.ticket > * { position: relative; }
+.ticket-kicker { margin: 0; font-size: 13px; color: var(--muted); }
+.ticket-head { display: flex; gap: 14px; align-items: center; }
+.ticket-head h2 { margin: 0; font-size: 22px; line-height: 1.3; }
+.ticket-head small { color: var(--text-2); font-size: 14px; }
+.ticket-label { margin: 4px 0 -8px; font-size: 13px; color: var(--muted); }
+.ticket .result-why { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-sunk); }
+.ticket-route { margin: 0; display: grid; grid-template-columns: 72px 1fr; gap: 6px 12px; font-size: 14px; }
+.ticket-route dt { color: var(--muted); }
+.ticket-route dd { margin: 0; color: var(--text-2); }
+.ticket .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.ticket .actions .primary { flex: 1; }
+
+/* why not Jupiter */
+.vs-jup h2 { margin: 0 0 16px; font-size: 20px; }
+.vs-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.vs-col { padding: 16px 18px; border-radius: 14px; background: var(--surface-sunk); display: flex; flex-direction: column; gap: 12px; }
+.vs-col p { margin: 0; font-size: 14px; color: var(--text-2); }
+.vs-col .vs-label { font-size: 13px; color: var(--muted); }
+.vs-col.here { background: linear-gradient(160deg, color-mix(in srgb, var(--c) 16%, var(--surface-sunk)), var(--surface-sunk) 65%); }
+.vs-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(26px, 1fr)); gap: 6px; max-width: 300px; }
+.vs-grid li { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; font-size: 12px; animation: rowIn .35s both; animation-delay: calc(var(--i, 0) * 35ms); }
+.vs-grid li.fake { background: var(--line-soft); color: var(--faint); }
+.vs-grid li.real { box-shadow: 0 0 0 1.5px var(--c), 0 0 12px color-mix(in srgb, var(--c) 55%, transparent); border-radius: 50%; }
+.vs-pick { display: flex; align-items: center; gap: 10px; font-size: 20px !important; font-weight: 600; color: var(--text) !important; }
+.vs-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--text-2); }
+.vs-jup > .source { margin: 14px 0 0; }
+@media (max-width: 720px) { .vs-cols { grid-template-columns: 1fr; } }
+
+/* prism labels: issuer colour ring */
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-aurora, .example-rows li.in, .example-rows li.in::before, .example-rows li.in::after, .result-name, .vs-grid li { animation: none !important; }
+  .grow .dev-track i, .grow .size-bars i, .grow .cost .track i { transform: none; transition: none; }
+}
